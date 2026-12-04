@@ -19,6 +19,7 @@ vi.mock('../../shared/mini-scene',()=>({MiniScene:class{
   constructor(_host:HTMLElement,public cancel:()=>void){views.push(this);}
   box(_x0:number,_y0:number,_x1:number,_y1:number,_z0:number,_z1:number,_color:string,owner?:string){this.boxes.push({owner});}
   mesh(geometry:THREE.BufferGeometry,material:THREE.Material,_x:number,_y:number,_z:number,owner?:string,yaw=0){const object=new THREE.Mesh(geometry,material);this.meshes.push({geometry,owner,yaw,object});return object;}
+  material(){return new THREE.MeshBasicMaterial();}contact(){}glow(){}
   clear(){this.boxes=[];this.meshes=[];}render(){}repaint(){}cancelInput(){this.cancel();}
 }}));
 const frames=new Map<number,FrameRequestCallback>(),listeners=new Map<string,()=>void>();
@@ -88,11 +89,11 @@ describe('Crystal Light 3D mirror input',()=>{
     motion.matches=false;listeners.get('motion')!();expect(frames.size).toBe(1);
     listeners.get('pagehide')!();expect(frames.size).toBe(0);listeners.get('pageshow')!();expect(frames.size).toBe(1);
   });
-  it('builds actual diagonal framed mirrors and faceted crystals, keeping beams decorative',()=>{
+  it('builds actual diagonal brass-ringed mirrors and faceted crystals, keeping beams decorative',()=>{
     const {view,scene,game}=fixture();
     expect(view.meshes.filter(mesh=>mesh.owner==='mirror-1')).toHaveLength(2);
     expect(view.meshes.find(mesh=>mesh.owner==='mirror-1')!.yaw).toBeCloseTo(-Math.PI/4);
-    expect(view.meshes.some(mesh=>mesh.geometry.type==='OctahedronGeometry'&&mesh.owner==='crystal:2,0')).toBe(true);
+    expect(view.meshes.some(mesh=>mesh.geometry.type==='ConeGeometry'&&mesh.owner==='crystal:2,0')).toBe(true);
     expect(view.meshes.some(mesh=>!mesh.owner&&mesh.geometry.type==='OctahedronGeometry')).toBe(true);
     game.mirrors[0].slash=true;scene.update(game,'mirror-1');expect(view.meshes.find(mesh=>mesh.owner==='mirror-1')!.yaw).toBeCloseTo(Math.PI/4);
   });

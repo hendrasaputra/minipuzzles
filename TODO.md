@@ -323,3 +323,11 @@ A tile maze in the style of the 1990 Windows game Chip's Challenge. It uses the 
 - [x] Umami website ID added to `vite.config.ts` and deployed.
 - [ ] Confirm play events show in the Umami dashboard (Events tab) after real visits.
 - [ ] After a few weeks, review finish and quit rates per level and pick the levels to rework.
+
+# Icon look for game boards — pilot, 4 December 2026
+
+- [x] Opt-in ceramic look in the shared scene (`MiniScene(..., { look: 'ceramic' })`, `src/shared/ceramic-look.ts`): rounded satin materials, generated ceramic/moss/wood grain, studio reflections, warm light, softer contact shadows, glow for light sources, an ivory-and-wood tray and the icons' peach tile. Other games are unchanged.
+- [x] Pilot in Garden Keys (joined mossy hedge runs, sand path, brass keys, wood crates) and Crystal Light (round brass mirrors, faceted glowing crystals, sage pedestals). Comparison: `docs/art/reviews/2026-12-04-board-look-pilot/comparison.png`.
+- [ ] Owner review on a real phone, including frame rate. Desktop frames were under 1 ms; phones are unmeasured.
+- [ ] Known flaw: small notches where crossing hedge runs meet, visible only when zoomed far in.
+- [ ] If approved, roll out to the other 20 games.

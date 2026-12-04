@@ -27,7 +27,7 @@ export class CrystalScene {
   private multi=false;
   private press:{id:number;client:Point;mirror?:string;dragged:boolean}|null=null;
   constructor(host:HTMLElement,private onSelect:(id:string)=>void,private onRotate:(id:string)=>void){
-    this.mini=new MiniScene(host,this.clearInput);
+    this.mini=new MiniScene(host,this.clearInput,{look:'ceramic'});
     this.mini.effects.add(this.glint.object);
     const brass = new THREE.Color('#bd9a65'), steel = new THREE.Color('#6b6875');
     void loadProp(opticsTableUrl, color => color.r > .5 ? brass : steel).then(asset => {
@@ -111,7 +111,7 @@ export class CrystalScene {
     const yaw = { n: Math.PI, e: Math.PI / 2, s: 0, w: -Math.PI / 2 }[dir];
     const side = { n: -.38, e: -.38, s: .38, w: .38 }[dir];
     this.opticsMount.rotation.y = yaw;
-    this.opticsMount.position.set(x + .5 + Math.cos(yaw) * side, .05, y + .5 - Math.sin(yaw) * side);
+    this.opticsMount.position.set(x + .5 + Math.cos(yaw) * side, .165, y + .5 - Math.sin(yaw) * side);
   }
 
   private draw(forward: boolean){
@@ -122,48 +122,55 @@ export class CrystalScene {
     this.glint.clear();
     this.mirrorParts = [];
     this.mini.clear();
-    this.mini.box(-.16,-.16,width+.16,height+.16,-.38,-.09,'#b79c78');
-    this.mini.box(-.18,-.18,width+.18,-.05,-.09,.12,'#d7bd88');
-    this.mini.box(-.18,-.05,-.05,height+.18,-.09,.12,'#d7bd88');
-    this.mini.box(-.05,height+.05,width+.18,height+.18,-.09,.12,'#d7bd88');
-    this.mini.box(width+.05,-.05,width+.18,height+.05,-.09,.12,'#d7bd88');
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++)this.mini.box(x+.025,y+.025,x+.975,y+.975,-.09,0,(x+y)%2?'#eee6dc':'#fbf3e8');
+    // The icon tray: honey wood under a raised ivory ceramic rim.
+    const m=this.mini;
+    m.box(-.3,-.3,width+.3,height+.3,-.6,-.24,'#cf9a62',undefined,'wood',.14);
+    m.box(-.22,-.22,width+.22,height+.22,-.26,.1,'#f4e8d4',undefined,'ceramic',.12);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++)m.box(x+.02,y+.02,x+.98,y+.98,-.09,.115,(x+y)%2?'#efe3d1':'#f8eee0',undefined,'ceramic',.04);
     for(const {x,y} of walls){
-      this.mini.box(x+.07,y+.07,x+.93,y+.93,0,.44,'#afa6bd');
-      this.mini.box(x+.11,y+.11,x+.89,y+.89,.43,.54,'#c6bed0');
+      m.box(x+.07,y+.07,x+.93,y+.93,.1,.6,'#b4aac4',undefined,'ceramic',.12);
+      m.contact(x+.07,y+.07,x+.93,y+.93,.115,.16,.24);
     }
     this.laser=new LaserLight(this.mini,light.segments,forward);
     this.pulse = forward ? { elapsed: 0, target,
       arrival: target ? turnDuration + beamArrival(light.segments, target) / this.laser.pulseSpeed : Infinity } : undefined;
     for(const {x,y} of crystals){
       const lit=light.lit.some(cell=>cell.x===x&&cell.y===y);
-      this.mini.box(x+.18,y+.18,x+.82,y+.82,0,.09,'#c5b9d1');
-      this.mini.box(x+.24,y+.24,x+.76,y+.76,.09,.16,lit?'#e7cd89':'#e2d7e8');
-      const geometry=new THREE.OctahedronGeometry(.42);geometry.scale(.8,1.4,.8);
-      this.mini.mesh(geometry,new THREE.MeshLambertMaterial({color:lit?'#b7a0d6':'#9b93b2',emissive:lit?'#806796':'#000000',emissiveIntensity:.22,flatShading:true}),x+.5,y+.5,.69,`crystal:${x},${y}`);
+      // A sage pedestal holding a faceted, slightly see-through crystal that glows when lit.
+      m.box(x+.16,y+.16,x+.84,y+.84,.115,.22,'#9fae8a',undefined,'ceramic',.06);
+      m.contact(x+.16,y+.16,x+.84,y+.84,.115,.12,.22);
+      const crystal=new THREE.MeshStandardMaterial({color:lit?'#c9b3ee':'#b9acd2',roughness:.18,transparent:true,opacity:.9,emissive:lit?'#9c7fd6':'#000000',emissiveIntensity:.55,flatShading:true});
+      m.mesh(new THREE.CylinderGeometry(.22,.24,.42,6),crystal,x+.5,y+.5,.43,`crystal:${x},${y}`);
+      m.mesh(new THREE.ConeGeometry(.22,.3,6),crystal,x+.5,y+.5,.79,`crystal:${x},${y}`);
+      if(lit)m.glow(x+.5,y+.5,.6,1.5,'#c7a8ff',.55);
     }
     for(const mirror of game.mirrors){
       const {x,y,id,slash}=mirror,yaw=slash?Math.PI/4:-Math.PI/4;
-      this.mini.box(x+.15,y+.15,x+.85,y+.85,.01,.12,this.selected===id?'#d6b568':'#b59a72',id);
-      this.mini.box(x+.41,y+.41,x+.59,y+.59,.12,.3,'#b79a62',id);
-      const frame = this.mini.mesh(new THREE.BoxGeometry(1.02,.76,.12),new THREE.MeshLambertMaterial({color:'#c6a468'}),x+.5,y+.5,.62,id,yaw);
-      const glass = this.mini.mesh(new THREE.BoxGeometry(.84,.58,.14),new THREE.MeshLambertMaterial({color:'#b6cbd2'}),x+.5,y+.5,.62,id,yaw);
+      // A dusty-blue base, brass post and brass-framed mirror, like the icon.
+      m.box(x+.15,y+.15,x+.85,y+.85,.115,.24,this.selected===id?'#e0c27a':'#8fa3bd',id,'ceramic',.06);
+      m.contact(x+.15,y+.15,x+.85,y+.85,.115,.12,.22);
+      m.box(x+.43,y+.43,x+.57,y+.57,.24,.36,'#e0b562',id,'metal',.04);
+      const disc = new THREE.CylinderGeometry(.34,.34,.07,40); disc.rotateX(Math.PI/2);
+      const frame = m.mesh(new THREE.TorusGeometry(.37,.055,12,48),m.material('#e0b562','metal'),x+.5,y+.5,.72,id,yaw);
+      const glass = m.mesh(disc,m.material('#dfeaf0','gloss'),x+.5,y+.5,.72,id,yaw);
       if (forward && id === game.history.at(-1)) {
         const from = -yaw;
         frame.rotation.y = glass.rotation.y = from;
         this.mirrorParts.push({ mesh: frame, yaw, from }, { mesh: glass, yaw, from });
       }
       if(this.selected===id){
-        for(const dy of [.07,.9])this.mini.box(x+.07,y+dy,x+.93,y+dy+.03,.025,.055,'#c19944',id);
-        for(const dx of [.07,.9])this.mini.box(x+dx,y+.07,x+dx+.03,y+.93,.025,.055,'#c19944',id);
+        for(const dy of [.07,.9])m.box(x+.07,y+dy,x+.93,y+dy+.03,.115,.145,'#c19944',id,'metal',.01);
+        for(const dx of [.07,.9])m.box(x+dx,y+.07,x+dx+.03,y+.93,.115,.145,'#c19944',id,'metal',.01);
       }
     }
     const {x,y,dir}=source;
-    this.mini.box(x+.16,y+.16,x+.84,y+.84,0,.16,'#b49b70');
-    this.mini.box(x+.25,y+.25,x+.75,y+.75,.16,.57,'#d2b77e');
+    // The emitter: an ivory lamp on a sage base with a glowing brass lens.
+    m.box(x+.16,y+.16,x+.84,y+.84,.115,.24,'#9fae8a',undefined,'ceramic',.06);
+    m.contact(x+.16,y+.16,x+.84,y+.84,.115,.12,.22);
+    m.box(x+.25,y+.25,x+.75,y+.75,.24,.66,'#f3e9da',undefined,'ceramic',.14);
     const offsets={n:[0,-.29],e:[.29,0],s:[0,.29],w:[-.29,0]} as const,[dx,dy]=offsets[dir];
-    this.mini.box(x+.5+dx-.12,y+.5+dy-.12,x+.5+dx+.12,y+.5+dy+.12,.36,.62,'#f8e4b1');
-    this.mini.box(x+.34,y+.34,x+.66,y+.66,.57,.65,'#eee0b6');
+    m.box(x+.5+dx-.12,y+.5+dy-.12,x+.5+dx+.12,y+.5+dy+.12,.36,.6,'#ffd98a',undefined,'glow',.08);
+    m.glow(x+.5+dx*1.3,y+.5+dy*1.3,.5,.7,'#ffb347',.4);
     this.positionOptics();
     this.mini.render();this.motion.refresh();
   }

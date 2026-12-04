@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BoardGesture, type GestureAction } from './gestures';
 import { clampZoom, fitCamera } from './camera';
 import { appendTouchCameraHint } from './touch-camera-hint';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { ceramicMaterial, contactMaterial, glowMaterial, roundedBox, type Finish } from './ceramic-look';
 import './mini-scene.css';
 
 export interface Point { x:number;y:number }
@@ -48,19 +50,31 @@ export class MiniScene {
   private playButton:HTMLButtonElement;
   private observer:ResizeObserver;
   private sun:THREE.DirectionalLight;
+  private decals:THREE.Object3D[]=[];
+  /** The shelf-icon look (see ceramic-look.ts): rounded satin materials, soft light and contact shadows. Opt-in per game. */
+  readonly ceramic:boolean;
   get rotating(){return this.mode==='rotate';}
 
-  constructor(private host:HTMLElement,private onCancel:()=>void){
+  constructor(private host:HTMLElement,private onCancel:()=>void,options:{look?:'classic'|'ceramic'}={}){
+    this.ceramic=options.look==='ceramic';
     this.renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    // ponytail: ceramic boards allow 3x on phones for crisp edges; drop to 2 if older phones struggle.
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.ceramic?3:2));
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
+    if(this.ceramic){
+      this.renderer.toneMapping=THREE.NeutralToneMapping;this.renderer.toneMappingExposure=.98;
+      this.scene.environment=new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(),.04).texture;
+      this.scene.environmentIntensity=.3;host.classList.add('mini-ceramic');
+    }
     this.canvas=this.renderer.domElement;this.canvas.setAttribute('role','img');
     this.canvas.setAttribute('aria-label','3D puzzle board. Choose Rotate to look around; choose Play to interact.');
     this.canvas.style.touchAction='none';host.append(this.canvas);
-    this.scene.add(this.board,this.effects,new THREE.AmbientLight('#fff7ec',2));
-    this.sun=new THREE.DirectionalLight('#fff7e8',3);this.sun.position.set(-6,14,5);this.sun.castShadow=true;
-    this.sun.shadow.mapSize.set(1024,1024);this.sun.shadow.bias=-.001;this.scene.add(this.sun,this.sun.target);
+    this.scene.add(this.board,this.effects,this.ceramic?new THREE.HemisphereLight('#fff3e2','#c9a27a',.7):new THREE.AmbientLight('#fff7ec',2));
+    this.sun=new THREE.DirectionalLight(this.ceramic?'#ffeed8':'#fff7e8',this.ceramic?3.6:3);this.sun.position.set(-6,14,5);this.sun.castShadow=true;
+    this.sun.shadow.mapSize.set(this.ceramic?2048:1024,this.ceramic?2048:1024);this.sun.shadow.bias=-.001;
+    if(this.ceramic){this.sun.shadow.bias=-.0004;this.sun.shadow.normalBias=.02;}
+    this.scene.add(this.sun,this.sun.target);
     this.controls=document.createElement('div');this.controls.className='mini-camera';this.controls.setAttribute('role','group');this.controls.setAttribute('aria-label','Board camera');
     this.playButton=this.button('Play',()=>this.setMode('play'));
     this.rotateButton=this.button('Rotate',()=>this.setMode('rotate'));
@@ -80,10 +94,19 @@ export class MiniScene {
   cancelInput(){this.gesture.cancel();this.pointers.clear();this.multi=false;this.onCancel();}
   clear(){
     for(const label of this.labels){label.geometry.dispose();const material=label.material as THREE.MeshBasicMaterial;material.map?.dispose();material.dispose();}
-    for(const shape of this.shapes){shape.geometry.dispose();const materials=Array.isArray(shape.material)?shape.material:[shape.material];materials.forEach(material=>material.dispose());}
-    this.shapes=[];this.labels=[];this.board.clear();
+    for(const shape of this.shapes){if(!shape.geometry.userData.shared)shape.geometry.dispose();const materials=Array.isArray(shape.material)?shape.material:[shape.material];materials.forEach(material=>{if(!material.userData.shared)material.dispose();});}
+    for(const decal of this.decals){decal.removeFromParent();if(decal instanceof THREE.Mesh){decal.geometry.dispose();(decal.material as THREE.Material).dispose();}else if(decal instanceof THREE.Sprite)decal.material.dispose();}
+    this.shapes=[];this.labels=[];this.decals=[];this.board.clear();
   }
-  box(x0:number,y0:number,x1:number,y1:number,z0:number,z1:number,color:string,owner?:string){
+  /** A material for custom meshes: the ceramic finish when this board uses that look, otherwise the classic matte one. */
+  material(color:string,finish:Finish='ceramic'):THREE.Material{
+    return this.ceramic?ceramicMaterial(color,finish):new THREE.MeshLambertMaterial({color,...(finish==='glow'?{emissive:color,emissiveIntensity:.45}:{})});
+  }
+  box(x0:number,y0:number,x1:number,y1:number,z0:number,z1:number,color:string,owner?:string,finish:Finish='ceramic',radius=.07){
+    if(this.ceramic){
+      const mesh=new THREE.Mesh(roundedBox(x1-x0,z1-z0,y1-y0,radius),ceramicMaterial(color,finish));mesh.position.set((x0+x1)/2,(z0+z1)/2,(y0+y1)/2);
+      mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.owner=owner;this.board.add(mesh);return mesh;
+    }
     let material=this.materials.get(color);if(!material){material=new THREE.MeshLambertMaterial({color});this.materials.set(color,material);}
     const mesh=new THREE.Mesh(this.geometry,material);mesh.position.set((x0+x1)/2,(z0+z1)/2,(y0+y1)/2);mesh.scale.set(x1-x0,z1-z0,y1-y0);
     mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.owner=owner;this.board.add(mesh);return mesh;
@@ -92,6 +115,19 @@ export class MiniScene {
     const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,z,y);mesh.rotation.y=yaw;mesh.userData.owner=owner;mesh.castShadow=true;mesh.receiveShadow=true;
     if(owner===undefined)mesh.raycast=()=>{};
     this.board.add(mesh);this.shapes.push(mesh);return mesh;
+  }
+  /** Soft darkening around a raised footprint, so shapes sit on the board. Ceramic look only. */
+  contact(x0:number,y0:number,x1:number,y1:number,z=0,spread=.22,opacity=.28){
+    if(!this.ceramic)return;
+    const w=x1-x0+spread*2,d=y1-y0+spread*2,mesh=new THREE.Mesh(new THREE.PlaneGeometry(w/.5625,d/.5625),contactMaterial(opacity));
+    mesh.rotation.x=-Math.PI/2;mesh.position.set((x0+x1)/2,z+.004,(y0+y1)/2);mesh.raycast=()=>{};mesh.renderOrder=1;
+    this.effects.add(mesh);this.decals.push(mesh); // In effects, so the soft edge does not count toward the camera fit.
+  }
+  /** A soft additive glow around a light source. Ceramic look only. */
+  glow(x:number,y:number,z:number,size:number,color:string,opacity=.5){
+    if(!this.ceramic)return;
+    const sprite=new THREE.Sprite(glowMaterial(color,opacity));sprite.position.set(x,z,y);sprite.scale.setScalar(size);sprite.raycast=()=>{};
+    this.effects.add(sprite);this.decals.push(sprite);return sprite;
   }
   label(text:string,x:number,y:number,z:number){
     const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');if(!ctx)return;
