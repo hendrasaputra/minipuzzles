@@ -17,7 +17,9 @@ function flowerGeometry() {
     if (i === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   }
-  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+  // A thin, softly bevelled ceramic flower instead of a flat cut-out.
+  return new THREE.ExtrudeGeometry(shape, { depth: .02, bevelEnabled: true, bevelThickness: .012, bevelSize: .014, bevelSegments: 2, curveSegments: 4 })
+    .rotateX(-Math.PI / 2).translate(0, .012, 0);
 }
 
 export class FlipScene {
@@ -30,7 +32,7 @@ export class FlipScene {
   private press?: { id: number; tile: string; x: number; y: number };
 
   constructor(host: HTMLElement, private readonly onTile: (tile: number) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const { canvas } = this.mini;
@@ -92,25 +94,29 @@ export class FlipScene {
     this.mini.clear();
     const { size } = game.level;
     const changed = pressed === undefined ? [] : affectedCells(size, pressed);
-    this.mini.box(-.24, -.24, size + .1, size + .1, -.26, -.02, '#907360');
+    const m = this.mini;
+    // The icon tray: an ivory ceramic bed on honey wood, with wooden letter tags.
+    m.box(-.58, -.58, size + .26, size + .26, -.42, -.09, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.12, -.12, size + .12, size + .12, -.14, .015, '#f4e8d4', undefined, 'ceramic', .1);
     for (let index = 0; index < size; index++) {
-      this.mini.box(index + .2, -.44, index + .8, .02, -.09, .065, '#78624f');
+      m.box(index + .2, -.44, index + .8, .02, -.09, .065, '#8a5c38', undefined, 'wood', .05);
       this.mini.label(columns[index], index + .5, -.22, .075);
-      this.mini.box(-.44, index + .2, .02, index + .8, -.09, .065, '#78624f');
+      m.box(-.44, index + .2, .02, index + .8, -.09, .065, '#8a5c38', undefined, 'wood', .05);
       this.mini.label(String(index + 1), -.22, index + .5, .075);
     }
     for (let cell = 0; cell < size ** 2; cell++) {
       const x = cell % size, y = Math.floor(cell / size);
       const owner = String(cell);
       const bloom = Boolean(game.current & (1 << cell));
-      if (cell === selected) this.mini.box(x + .025, y + .025, x + .975, y + .975, -.02, .12, '#bd8b42', owner);
-      this.mini.box(x + .07, y + .07, x + .93, y + .93, .015, .145, bloom ? '#edccd5' : '#dce2c7', owner);
+      if (cell === selected) m.box(x + .025, y + .025, x + .975, y + .975, -.02, .1, '#e0b562', owner, 'metal', .06);
+      m.box(x + .07, y + .07, x + .93, y + .93, .015, .145, bloom ? '#e9a3a3' : '#9db083', owner, 'ceramic', .1);
+      m.contact(x + .07, y + .07, x + .93, y + .93, .015, .08, .2);
       const flipping = changed.includes(cell);
       if (!bloom && !flipping) continue;
       const flowerOwner = bloom ? owner : undefined;
-      const flower = this.mini.mesh(flowerGeometry(), new THREE.MeshLambertMaterial({ color: '#a04466' }), x + .5, y + .5, .157, flowerOwner);
-      const center = this.mini.mesh(new THREE.CylinderGeometry(.087, .087, .034, 16), new THREE.MeshLambertMaterial({ color: '#f5d693' }),
-        x + .5, y + .5, .174, flowerOwner);
+      const flower = m.mesh(flowerGeometry(), m.material('#f7ece0'), x + .5, y + .5, .145, flowerOwner);
+      const center = m.mesh(new THREE.SphereGeometry(.075, 20, 10).scale(1, .5, 1), m.material('#e0b562', 'metal'),
+        x + .5, y + .5, .19, flowerOwner);
       if (flipping) {
         flower.castShadow = center.castShadow = false;
         this.flowers.push({ parts: [flower, center], growing: bloom, delay: cell === pressed ? 0 : .035 });

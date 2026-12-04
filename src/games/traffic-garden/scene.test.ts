@@ -35,6 +35,7 @@ vi.mock('../../shared/mini-scene',()=>({MiniScene:class{
     return mesh;
   }
   label(text:string){this.labels.push(text);}
+  material(){return new THREE.MeshBasicMaterial();}contact(){}glow(){}
   render(){}
   cancelInput(){this.cameraCancel();}
   pick(){return this.owner;}

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox, type Finish } from '../../shared/ceramic-look';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { complete, trace, type Game, type Move, type Node, type Point } from './engine';
 import { loadSwitchSignal, switchSignal } from './switch-signal';
 
 export const stations = [
-  { name: 'A', color: '#aa4b48' },
-  { name: 'B', color: '#3d7288' },
-  { name: 'C', color: '#53714e' },
-  { name: 'D', color: '#86609a' },
+  { name: 'A', color: '#b65a52' },
+  { name: 'B', color: '#4f7698' },
+  { name: 'C', color: '#5f8052' },
+  { name: 'D', color: '#86659e' },
 ];
 
 function curve(points: Point[]): THREE.CurvePath<THREE.Vector3> {
@@ -50,7 +51,7 @@ export class RailScene {
   };
 
   constructor(host: HTMLElement, activate: (owner: string) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object, this.signals);
     void loadSwitchSignal().then(template => {
       this.signalTemplate = template;
@@ -97,16 +98,17 @@ export class RailScene {
     const start = Math.min(horizontal ? from.x : from.y, horizontal ? to.x : to.y);
     const end = Math.max(horizontal ? from.x : from.y, horizontal ? to.x : to.y);
     const lane = horizontal ? from.y : from.x;
-    const box = (along: number, across: number, length: number, width: number, low: number, high: number, color: string) => {
-      if (horizontal) this.mini.box(along, across, along + length, across + width, low, high, color);
-      else this.mini.box(across, along, across + width, along + length, low, high, color);
+    const box = (along: number, across: number, length: number, width: number, low: number, high: number, color: string, finish: Finish, radius: number) => {
+      if (horizontal) this.mini.box(along, across, along + length, across + width, low, high, color, undefined, finish, radius);
+      else this.mini.box(across, along, across + width, along + length, low, high, color, undefined, finish, radius);
     };
     if (highlight) {
-      box(start, lane - .045, end - start, .09, .051, .075, '#e5b55e');
+      box(start, lane - .07, end - start, .14, .051, .08, '#ec9a2c', 'ceramic', .015);
       return;
     }
-    for (let at = start + .1; at < end - .04; at += .24) box(at, lane - .22, .075, .44, .005, .047, '#8b6c50');
-    for (const offset of [-.13, .13]) box(start, lane + offset - .018, end - start, .036, .04, .091, '#66747b');
+    // Honey wood sleepers under brass rails, like the icon.
+    for (let at = start + .1; at < end - .04; at += .24) box(at, lane - .22, .075, .44, .005, .047, '#a9784a', 'wood', .02);
+    for (const offset of [-.13, .13]) box(start, lane + offset - .018, end - start, .036, .04, .091, '#d9b064', 'metal', .015);
   }
 
   draw(game: Game, selected: number) {
@@ -130,8 +132,9 @@ export class RailScene {
       }
     };
     track(game.level.root);
-    this.mini.box(-.1, -.15, 6.7, bottom + .75, -.31, -.025, '#8e9b85');
-    this.mini.box(-.04, -.09, 6.64, bottom + .69, -.025, 0, '#c6cfae');
+    // The icon tray: honey wood under an ivory ceramic ground.
+    this.mini.box(-.32, -.37, 6.92, bottom + .97, -.5, -.2, '#cf9a62', undefined, 'wood', .14);
+    this.mini.box(-.1, -.15, 6.7, bottom + .75, -.22, 0, '#f4e8d4', undefined, 'ceramic', .12);
     this.segment(game.level.yard, game.level.root);
     const route = trace(game);
     route.points.slice(1).forEach((point, index) => this.segment(route.points[index], point, true));
@@ -140,17 +143,21 @@ export class RailScene {
       const { x, y } = node;
       if ('station' in node) {
         const station = stations[node.station];
-        this.mini.box(x - .3, y - .34, x + .53, y + .34, 0, .035, '#e0d8c5');
-        this.mini.box(x + .4, y - .33, x + .6, y + .33, .035, .48, station.color);
-        this.mini.box(x + .37, y - .37, x + .63, y + .37, .48, .56, station.color);
+        // A wooden platform and an ivory station house under a roof in the station's colour.
+        this.mini.box(x - .3, y - .34, x + .53, y + .34, -.01, .035, '#d9a86c', undefined, 'wood', .03);
+        this.mini.box(x + .38, y - .3, x + .62, y + .3, .035, .4, '#f6ecdc', undefined, 'ceramic', .05);
+        this.mini.box(x + .34, y - .37, x + .66, y + .37, .4, .56, station.color, undefined, 'ceramic', .07);
+        this.mini.contact(x + .34, y - .37, x + .66, y + .37, .035, .1, .22);
         this.mini.label(station.name, x + .5, y, .57);
       } else {
         const owner = String(node.junction);
         const chosen = game.switches[node.junction] ? 1 : -1;
+        // A sage switch plate (honey while selected) with a glowing bar on the chosen side.
         this.mini.box(x - .32, y - .31, x + .3, y + .31, .015, .114,
-          selected === node.junction ? '#a86c38' : '#7b644e', owner);
+          selected === node.junction ? '#cf8f48' : '#7f9469', owner, 'ceramic', .05);
+        this.mini.contact(x - .32, y - .31, x + .3, y + .31, .015, .1, .22);
         this.mini.box(x - .3, y + chosen * .23 - .035, x + .28, y + chosen * .23 + .035,
-          .115, .135, '#ffe09b', owner);
+          .115, .135, '#ffd98a', owner, 'glow', .015);
         this.mini.label(String(node.junction + 1), x, y, .138);
         node.branches.forEach(signs);
       }
@@ -158,19 +165,21 @@ export class RailScene {
     signs(game.level.root);
     this.drawSignals();
     const station = stations[game.level.trains[Math.min(game.delivered, game.level.trains.length - 1)]];
-    const part = (geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
-      const mesh = this.mini.mesh(geometry, new THREE.MeshLambertMaterial({ color }), game.level.yard.x, game.level.yard.y, y, 'send');
+    // A toy engine in the station's colour: ivory roof and wheels, brass chimney and hubs, a glowing lamp.
+    const part = (geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number, finish: Finish = 'ceramic') => {
+      const mesh = this.mini.mesh(geometry, this.mini.material(color, finish), game.level.yard.x, game.level.yard.y, y, 'send');
       mesh.castShadow = false;
       this.train.push({ mesh, x, z });
     };
-    part(new THREE.BoxGeometry(.69, .16, .34), '#444a50', 0, .19, 0);
-    part(new THREE.BoxGeometry(.28, .28, .32), station.color, -.15, .37, 0);
-    part(new THREE.BoxGeometry(.32, .06, .37), '#f2e3c9', -.15, .53, 0);
-    part(new THREE.BoxGeometry(.29, .18, .27), station.color, .15, .33, 0);
-    part(new THREE.CylinderGeometry(.055, .048, .17, 10), '#444a50', .18, .48, 0);
-    part(new THREE.BoxGeometry(.052, .07, .09), '#f5d791', .31, .33, 0);
+    part(roundedBox(.69, .16, .34, .05), '#55504a', 0, .19, 0);
+    part(roundedBox(.28, .28, .32, .06), station.color, -.15, .37, 0);
+    part(roundedBox(.34, .07, .38, .03), '#f6ecdc', -.15, .54, 0);
+    part(new THREE.CylinderGeometry(.135, .135, .29, 18).rotateZ(Math.PI / 2), station.color, .15, .33, 0);
+    part(new THREE.CylinderGeometry(.06, .045, .17, 14), '#e0b562', .18, .48, 0, 'metal');
+    part(new THREE.CylinderGeometry(.055, .055, .03, 14).rotateZ(Math.PI / 2), '#ffe2a0', .3, .33, 0, 'glow');
     for (const x of [-.22, .21]) for (const z of [-.162, .162]) {
-      part(new THREE.CylinderGeometry(.09, .09, .055, 10).rotateX(Math.PI / 2), '#42484f', x, .12, z);
+      part(new THREE.CylinderGeometry(.09, .09, .055, 16).rotateX(Math.PI / 2), '#f6ecdc', x, .12, z);
+      part(new THREE.CylinderGeometry(.03, .03, .065, 10).rotateX(Math.PI / 2), '#e0b562', x, .12, z, 'metal');
     }
     for (let i = 0; i < 6; i++) {
       const puff = this.mini.mesh(new THREE.IcosahedronGeometry(.08, 0),

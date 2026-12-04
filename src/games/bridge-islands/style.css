@@ -116,16 +116,16 @@
   translate: -50% -50%;
   border: 1px solid #fff8;
   border-radius: 8px;
-  background: #233e4c;
+  background: #5b3e2a;
   color: #fff;
   line-height: 1;
   pointer-events: auto;
-  box-shadow: 0 1px 4px #182f4160;
+  box-shadow: 0 1px 4px #3b2a1a60;
 }
 .island-marker strong { font-size: 17px; }
 .island-marker span { font-size: 11px; font-variant-numeric: tabular-nums; }
 .island-marker[aria-pressed="true"] { background: #ffe0a0; color: #382719; }
-.island-marker[data-match="true"]:not([aria-pressed="true"]) { background: #2e6855; }
+.island-marker[data-match="true"]:not([aria-pressed="true"]) { background: #4b6f45; }
 .island-marker:disabled { opacity: 1; }
 .scene[data-camera-mode="rotate"] .island-marker { pointer-events: none; }
 @media (max-height: 500px) and (min-width: 601px) {

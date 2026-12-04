@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox } from '../../shared/ceramic-look';
 import { clues, type Game } from './engine';
 
 const dropDuration = .16;
 const dropHeight = .13;
+/** Filled tiles: blush ceramic, like the icon's picture. */
+const filledColor = '#e2877f';
 
 export class IslandScene {
   private readonly mini: MiniScene;
@@ -15,7 +18,7 @@ export class IslandScene {
   private press?: { id: number; cell: string; x: number; y: number };
 
   constructor(host: HTMLElement, onCell: (cell: number) => void) {
-    this.mini = new MiniScene(host, () => { this.press = undefined; });
+    this.mini = new MiniScene(host, () => { this.press = undefined; }, { look: 'ceramic' });
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     this.mini.effects.add(this.finish.object);
     const { canvas } = this.mini;
@@ -76,36 +79,39 @@ export class IslandScene {
     this.clearFeedback();
     const { size } = game.puzzle;
     const { rows, columns } = clues(game.puzzle);
-    this.mini.clear();
-    this.mini.box(-.12, -.12, size + .12, size + .12, -.34, -.11, '#ad91a1');
+    const m = this.mini;
+    m.clear();
+    // The icon tray: honey wood reaching under the clue tabs, and an ivory ceramic rim under the tiles.
+    const rowClues = Math.max(1, ...rows.map(line => line.length)), columnClues = Math.max(1, ...columns.map(line => line.length));
+    m.box(-.56 * rowClues - .42, -.56 * columnClues - .42, size + .3, size + .3, -.5, -.2, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.2, -.2, size + .2, size + .2, -.22, -.1, '#f4e8d4', undefined, 'ceramic', .1);
     for (const [cell, mark] of game.marks.entries()) {
       const x = cell % size;
       const y = Math.floor(cell / size);
       if (filled === cell && mark === 1) {
         const height = .35;
         const center = -.11 + height / 2;
-        const mesh = this.mini.mesh(new THREE.BoxGeometry(.91, height, .91),
-          new THREE.MeshLambertMaterial({ color: '#a775ab' }), x + .5, y + .5, center + dropHeight, String(cell));
+        const mesh = m.mesh(roundedBox(.91, height, .91, .08), m.material(filledColor), x + .5, y + .5, center + dropHeight, String(cell));
         mesh.castShadow = false;
         this.lift = { mesh, y: center, elapsed: 0, contact: { cell, won } };
       } else {
-        this.mini.box(x + .045, y + .045, x + .955, y + .955, -.11, mark === 1 ? .24 : .045,
-          mark === 1 ? '#a775ab' : guide.includes(cell) ? '#e9bc6e' : '#f2e5d7', String(cell));
+        m.box(x + .045, y + .045, x + .955, y + .955, -.11, mark === 1 ? .24 : .045,
+          mark === 1 ? filledColor : guide.includes(cell) ? '#e9bc6e' : '#f6ecdc', String(cell), 'ceramic', mark === 1 ? .08 : .05);
       }
       if (mark === -1) {
-        this.mini.box(x + .17, y + .17, x + .83, y + .83, .045, .06, '#b8a5ab', String(cell));
-        this.mini.label('×', x + .5, y + .5, .07);
+        m.box(x + .17, y + .17, x + .83, y + .83, .03, .065, '#86996f', String(cell), 'ceramic', .03);
+        m.label('×', x + .5, y + .5, .07);
       }
     }
     rows.forEach((line, y) => (line.length ? line : [0]).forEach((number, i, list) => {
       const x = -.56 - (list.length - 1 - i) * .56;
-      this.mini.box(x - .25, y + .17, x + .25, y + .83, -.12, .055, '#78627e');
-      this.mini.label(String(number), x, y + .5, .07);
+      m.box(x - .25, y + .17, x + .25, y + .83, -.2, .055, '#a9784a', undefined, 'wood', .08);
+      m.label(String(number), x, y + .5, .07);
     }));
     columns.forEach((line, x) => (line.length ? line : [0]).forEach((number, i, list) => {
       const y = -.56 - (list.length - 1 - i) * .56;
-      this.mini.box(x + .17, y - .25, x + .83, y + .25, -.12, .055, '#78627e');
-      this.mini.label(String(number), x + .5, y, .07);
+      m.box(x + .17, y - .25, x + .83, y + .25, -.2, .055, '#a9784a', undefined, 'wood', .08);
+      m.label(String(number), x + .5, y, .07);
     }));
     this.mini.render();
     if (this.lift) this.motion.refresh();

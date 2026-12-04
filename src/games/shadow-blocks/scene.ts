@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox } from '../../shared/ceramic-look';
 import type { Game } from './engine';
 
 const blockHeight = .48;
@@ -15,7 +16,7 @@ export class ShadowScene {
   private readonly burst = new PixelBurst('landing');
 
   constructor(host: HTMLElement, private readonly onTap: (cell: number) => void, private readonly onHold: (cell: number) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const canvas = this.mini.canvas;
@@ -102,10 +103,13 @@ export class ShadowScene {
     this.drop = undefined;
     this.mini.clear();
     const { size } = game.level;
-    this.mini.box(-.15, -.15, size + .15, size + .15, -.29, -.035, '#a697b1');
+    const m = this.mini;
+    // The icon tray: honey wood (wide enough for the row and column tabs) under an ivory ceramic rim.
+    m.box(-.64, -.3, size + .3, size + .64, -.5, -.2, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.2, -.2, size + .2, size + .2, -.22, -.035, '#f4e8d4', undefined, 'ceramic', .1);
     for (let i = 0; i < size; i++) {
-      this.mini.box(i + .15, size + .03, i + .85, size + .5, -.08, .02, '#8c7a9c');
-      this.mini.box(-.5, i + .15, -.03, i + .85, -.08, .02, '#8c7a9c');
+      m.box(i + .15, size + .1, i + .85, size + .54, -.2, .02, '#a9784a', undefined, 'wood', .08);
+      m.box(-.54, i + .15, -.1, i + .85, -.2, .02, '#a9784a', undefined, 'wood', .08);
       this.mini.label(columns[i], i + .5, size + .265, .024);
       this.mini.label(String(i + 1), -.265, i + .5, .024);
     }
@@ -113,18 +117,19 @@ export class ShadowScene {
       const x = index % size;
       const y = Math.floor(index / size);
       const owner = String(index);
-      this.mini.box(x + .025, y + .025, x + .975, y + .975, -.035, .035,
-        index === guideCell ? '#e6b55f' : index === selected ? '#bca9d3' : '#e4dce8', owner);
+      m.box(x + .025, y + .025, x + .975, y + .975, -.035, .035,
+        index === guideCell ? '#e6b55f' : index === selected ? '#c3b0e0' : (x + y) % 2 ? '#efe3d1' : '#f8eee0', owner, 'ceramic', .05);
+      if (height) m.contact(x + .12, y + .12, x + .88, y + .88, .035, .12, .26);
       for (let i = 0; i < height; i++) {
         const bottom = .035 + i * blockHeight;
-        const color = index === guideCell && i === height - 1 ? '#e6b55f' : i % 2 ? '#e8deef' : '#c4afd8';
+        // Ivory and lavender ceramic blocks, alternating like the icon.
+        const color = index === guideCell && i === height - 1 ? '#e6b55f' : i % 2 ? '#f6ead8' : '#b5a7d8';
         if (index === added && i === height - 1) {
           const center = bottom + (blockHeight - .025) / 2;
-          const mesh = this.mini.mesh(new THREE.BoxGeometry(.76, blockHeight - .025, .76),
-            new THREE.MeshLambertMaterial({ color }), x + .5, y + .5, center, owner);
+          const mesh = m.mesh(roundedBox(.76, blockHeight - .025, .76, .09), m.material(color), x + .5, y + .5, center, owner);
           this.drop = { mesh, height: center, elapsed: 0, contact: false };
         } else {
-          this.mini.box(x + .12, y + .12, x + .88, y + .88, bottom, bottom + blockHeight - .025, color, owner);
+          m.box(x + .12, y + .12, x + .88, y + .88, bottom, bottom + blockHeight - .025, color, owner, 'ceramic', .09);
         }
       }
     });

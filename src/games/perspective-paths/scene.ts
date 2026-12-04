@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox } from '../../shared/ceramic-look';
 import { currentGap, type Game, type Point, type View } from './engine';
 
 const bridgeDuration = .22;
@@ -15,7 +16,7 @@ export class PathScene {
   private game?: Game;
 
   constructor(private readonly host: HTMLElement, onView: () => void) {
-    this.mini = new MiniScene(host, () => {});
+    this.mini = new MiniScene(host, () => {}, { look: 'ceramic' });
     this.mini.canvas.setAttribute('aria-label', '3D platforms. Turn and tilt to overlap the gold ring and blue dot.');
     this.mini.effects.add(this.burst.object);
     this.mini.setMode('rotate');
@@ -52,12 +53,17 @@ export class PathScene {
     const { points } = game.level;
     const minY = Math.min(...points.map(point => point.y));
     const maxY = Math.max(...points.map(point => point.y));
-    this.mini.box(-.66, minY - .66, points[points.length - 1].x + .66, maxY + .66, -.23, 0, '#b3a8be');
+    const m = this.mini;
+    const last = points.length - 1;
+    // The icon base: a honey wood board under lilac ceramic pillars with ivory tops.
+    m.box(-.66, minY - .66, points[last].x + .66, maxY + .66, -.3, 0, '#cf9a62', undefined, 'wood', .16);
     for (const [index, point] of points.entries()) {
       const { x, y, z } = point;
-      this.mini.box(x - .23, y - .23, x + .23, y + .23, 0, z, '#bbb0c2');
-      this.mini.box(x - .39, y - .39, x + .39, y + .39, z, z + .12,
-        index <= game.history.length ? '#f1cc83' : '#e6deec');
+      m.box(x - .23, y - .23, x + .23, y + .23, -.02, z, '#b9a3cf', undefined, 'ceramic', .06);
+      m.contact(x - .23, y - .23, x + .23, y + .23, 0, .14, .26);
+      m.box(x - .39, y - .39, x + .39, y + .39, z, z + .12,
+        index <= game.history.length ? '#efc477' : index === last ? '#ecaa9a' : '#f6ecdc', undefined, 'ceramic', .05);
+      if (index <= game.history.length) m.glow(x, y, z + .14, 1, '#ffd27a', .22);
     }
     for (let i = 0; i < game.history.length; i++) {
       const mesh = this.bridge(points[i], points[i + 1]);
@@ -71,8 +77,8 @@ export class PathScene {
 
   private bridge(from: Point, to: Point) {
     const delta = new THREE.Vector3(to.x - from.x, to.z - from.z, to.y - from.y);
-    const mesh = this.mini.mesh(new THREE.BoxGeometry(delta.length(), .11, .27),
-      new THREE.MeshLambertMaterial({ color: '#c49254' }), (from.x + to.x) / 2,
+    const mesh = this.mini.mesh(roundedBox(delta.length(), .11, .27, .045),
+      this.mini.material('#d6a468', 'wood'), (from.x + to.x) / 2,
       (from.y + to.y) / 2, (from.z + to.z) / 2 + .11);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), delta.normalize());
     return mesh;

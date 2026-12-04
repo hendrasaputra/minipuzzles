@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Direction,Game } from './engine';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox } from '../../shared/ceramic-look';
 import { MaterialMotion } from '../../shared/material-motion';
 import { IceEffect,slidePoint,type Point } from './ice-effect';
 import { PixelBurst } from '../../shared/pixel-burst';
@@ -32,7 +33,7 @@ export class FrostScene {
   private multi=false;
   private press:{id:number;point:Point}|null=null;
   constructor(host:HTMLElement,private onMove:(direction:Direction)=>void){
-    this.mini=new MiniScene(host,this.clearInput);
+    this.mini=new MiniScene(host,this.clearInput,{look:'ceramic'});
     this.mini.effects.add(this.burst.object);
     this.motion=new MaterialMotion(this.animate,()=>this.mini.repaint());
     this.mini.canvas.setAttribute('aria-label','3D ice puzzle. Swipe along the ice or tap beside the penguin to slide. Drag with two fingers to rotate the board.');
@@ -137,47 +138,55 @@ export class FrostScene {
     const game=this.game;if(!game)return;
     const {width,height,rocks,goal,fish}=game.level,has=(cells:Point[],x:number,y:number)=>cells.some(c=>c.x===x&&c.y===y);
     this.mini.clear();this.penguin=[];
-    this.mini.box(-.16,-.16,width+.16,height+.16,-.45,-.12,'#a5bec8');
+    const m=this.mini;
+    // The icon tray: honey wood slab and ivory rim under glossy dusty-blue ice tiles.
+    m.box(-.3,-.3,width+.3,height+.3,-.62,-.26,'#cf9a62',undefined,'wood',.14);
+    m.box(-.22,-.22,width+.22,height+.22,-.28,-.1,'#f4e8d4',undefined,'ceramic',.1);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const owner=`tile:${x},${y}`;
-      this.mini.box(x+.025,y+.025,x+.975,y+.975,-.12,0,(x+y)%2?'#bfdae2':'#d4e8ec',owner);
-      this.mini.box(x+.08,y+.08,x+.92,y+.92,.001,.014,'#e1f0f0',owner);
+      m.box(x+.025,y+.025,x+.975,y+.975,-.14,0,(x+y)%2?'#a1c3d9':'#b2d0e3',owner,'gloss',.08);
       if((x+y)%3===0){
-        this.mini.box(x+.23,y+.26,x+.65,y+.28,.016,.021,'#f6fbf7');
-        this.mini.box(x+.63,y+.27,x+.65,y+.48,.016,.021,'#f6fbf7');
+        m.box(x+.23,y+.26,x+.65,y+.28,-.004,.006,'#d9ebf3',undefined,'matte',.004);
+        m.box(x+.63,y+.27,x+.65,y+.48,-.004,.006,'#d9ebf3',undefined,'matte',.004);
       }
       if(has(rocks,x,y)){
-        this.mini.box(x+.08,y+.08,x+.92,y+.92,0,.4,'#9aaeb9',owner);
-        this.mini.box(x+.14,y+.12,x+.88,y+.88,.4,.55,'#f3f5ed',owner);
-        this.mini.box(x+.23,y+.2,x+.72,y+.73,.54,.65,'#fcfcf1',owner);
+        // A blue-grey stone under a soft snow cap, like the icon's snow mound.
+        m.box(x+.08,y+.08,x+.92,y+.92,-.02,.4,'#9eafbb',owner,'ceramic',.16);
+        m.box(x+.12,y+.1,x+.9,y+.9,.32,.55,'#fbf7ee',owner,'matte',.11);
+        m.box(x+.23,y+.2,x+.72,y+.73,.5,.67,'#fffbf3',owner,'matte',.1);
+        m.contact(x+.08,y+.08,x+.92,y+.92,0,.14,.26);
       }
     }
     const home=`tile:${goal.x},${goal.y}`;
-    this.mini.box(goal.x+.1,goal.y+.1,goal.x+.9,goal.y+.9,.018,.06,'#87b8c9',home);
-    const ring=this.mini.mesh(new THREE.TorusGeometry(.3,.035,5,20),new THREE.MeshLambertMaterial({color:'#eaf8fa'}),goal.x+.5,goal.y+.5,.09,home);ring.rotation.x=Math.PI/2;
-    this.mini.box(goal.x+.75,goal.y+.1,goal.x+.81,goal.y+.18,.06,.65,'#89a6b7',home);
-    this.mini.box(goal.x+.77,goal.y+.13,goal.x+.97,goal.y+.18,.48,.65,'#a1c7d8',home);
+    m.box(goal.x+.1,goal.y+.1,goal.x+.9,goal.y+.9,-.01,.05,'#7fb0c9',home,'gloss',.06);
+    const ring=m.mesh(new THREE.TorusGeometry(.3,.04,12,40),m.material('#f6efe2'),goal.x+.5,goal.y+.5,.07,home);ring.rotation.x=Math.PI/2;
+    m.mesh(new THREE.CylinderGeometry(.022,.022,.6,12),m.material('#e0b562','metal'),goal.x+.78,goal.y+.14,.35,home);
+    m.box(goal.x+.79,goal.y+.13,goal.x+.98,goal.y+.17,.48,.64,'#e8806c',home,'ceramic',.015);
+    m.mesh(new THREE.SphereGeometry(.04,12,8),m.material('#e0b562','metal'),goal.x+.78,goal.y+.14,.67,home);
     for(const item of fish)if(!has(game.collected,item.x,item.y)){
-      const owner=`tile:${item.x},${item.y}`,body=new THREE.SphereGeometry(.18,8,5);body.scale(1.2,.45,.65);
-      this.mini.mesh(body,new THREE.MeshLambertMaterial({color:'#e9bf67',flatShading:true}),item.x+.53,item.y+.5,.16,owner);
-      const tail=this.mini.mesh(new THREE.ConeGeometry(.12,.18,3),new THREE.MeshLambertMaterial({color:'#d8a956',flatShading:true}),item.x+.3,item.y+.5,.16,owner);tail.rotation.z=-Math.PI/2;
-      const eye=this.mini.mesh(new THREE.SphereGeometry(.022,4,3),new THREE.MeshBasicMaterial({color:'#766754'}),item.x+.65,item.y+.45,.2,owner);eye.castShadow=false;
+      // A coral fish with a brass eye, like the icon's fish token.
+      const owner=`tile:${item.x},${item.y}`,body=new THREE.SphereGeometry(.18,24,14);body.scale(1.2,.45,.65);
+      m.mesh(body,m.material('#ec8a70'),item.x+.53,item.y+.5,.16,owner);
+      const tail=m.mesh(new THREE.ConeGeometry(.12,.18,16),m.material('#e27a62'),item.x+.3,item.y+.5,.16,owner);tail.rotation.z=-Math.PI/2;
+      const eye=m.mesh(new THREE.SphereGeometry(.026,10,8),m.material('#e0b562','metal'),item.x+.65,item.y+.45,.2,owner);eye.castShadow=false;
+      m.contact(item.x+.3,item.y+.38,item.x+.76,item.y+.62,0,.08,.22);
     }
     const {x,y}=game.player,owner=`tile:${x},${y}`;
     const add=(geometry:THREE.BufferGeometry,color:string,px:number,py:number,z:number,yaw=0)=>{
-      const mesh=this.mini.mesh(geometry,new THREE.MeshLambertMaterial({color,flatShading:true}),px,py,z,owner,yaw);mesh.castShadow=false;
+      const mesh=m.mesh(geometry,m.material(color),px,py,z,owner,yaw);mesh.castShadow=false;
       this.penguin.push({mesh,position:mesh.position.clone()});return mesh;
     };
-    for(const dx of [-.14,.14])add(new THREE.BoxGeometry(.19,.07,.28),'#dca85d',x+.5+dx,y+.62,.06);
-    const body=new THREE.SphereGeometry(.33,10,7);body.scale(1,1.5,.9);add(body,'#4c5966',x+.5,y+.5,.51);
-    const belly=new THREE.SphereGeometry(.26,10,6);belly.scale(.9,1.2,.28);add(belly,'#f4f1df',x+.5,y+.755,.49);
-    add(new THREE.SphereGeometry(.25,10,7),'#4c5966',x+.5,y+.5,.93);
-    for(const dx of [-.1,.1])add(new THREE.SphereGeometry(.064,6,4),'#fff8e9',x+.5+dx,y+.705,.96);
-    for(const dx of [-.1,.1])add(new THREE.SphereGeometry(.029,6,4),'#3e4652',x+.5+dx,y+.756,.96);
-    const beak=add(new THREE.ConeGeometry(.095,.22,4),'#dfad60',x+.5,y+.79,.88);beak.rotation.x=Math.PI/2;
-    add(new THREE.BoxGeometry(.48,.1,.48),'#c48fa3',x+.5,y+.5,.76);
-    add(new THREE.BoxGeometry(.1,.28,.06),'#d9a1af',x+.7,y+.73,.63);
-    for(const dx of [-.3,.3]){const wing=new THREE.SphereGeometry(.14,7,5);wing.scale(.55,1.5,.7);add(wing,'#4c5966',x+.5+dx,y+.5,.52);}
+    // A soft round ceramic penguin: charcoal body, ivory belly, honey feet and beak, blush scarf.
+    for(const dx of [-.14,.14])add(roundedBox(.19,.07,.28,.03),'#e8b54a',x+.5+dx,y+.62,.06);
+    const body=new THREE.SphereGeometry(.33,32,20);body.scale(1,1.5,.9);add(body,'#3f4752',x+.5,y+.5,.51);
+    const belly=new THREE.SphereGeometry(.26,32,16);belly.scale(.9,1.2,.28);add(belly,'#f6efe0',x+.5,y+.755,.49);
+    add(new THREE.SphereGeometry(.25,32,20),'#3f4752',x+.5,y+.5,.93);
+    for(const dx of [-.1,.1])add(new THREE.SphereGeometry(.064,16,10),'#fff8e9',x+.5+dx,y+.705,.96);
+    for(const dx of [-.1,.1])add(new THREE.SphereGeometry(.029,12,8),'#2f343c',x+.5+dx,y+.756,.96);
+    const beak=add(new THREE.ConeGeometry(.095,.22,16),'#e8b54a',x+.5,y+.79,.88);beak.rotation.x=Math.PI/2;
+    add(roundedBox(.48,.1,.48,.045),'#d98f8f',x+.5,y+.5,.76);
+    add(roundedBox(.1,.28,.06,.025),'#e3a3a3',x+.7,y+.73,.63);
+    for(const dx of [-.3,.3]){const wing=new THREE.SphereGeometry(.14,16,10);wing.scale(.55,1.5,.7);add(wing,'#3f4752',x+.5+dx,y+.5,.52);}
     this.ice=new IceEffect(this.mini,width,height);this.mini.render();this.motion.refresh();
   }
 }

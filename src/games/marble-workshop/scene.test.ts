@@ -35,6 +35,9 @@ vi.mock('../../shared/mini-scene', () => ({
     };
     constructor(readonly host: HTMLElement, readonly cancel: () => void) { views.push(this); }
     box() {}
+    material() { return new THREE.MeshBasicMaterial(); }
+    contact() {}
+    glow() {}
     clear() { this.meshes = []; }
     mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) {
       const mesh = new THREE.Mesh(geometry, material);

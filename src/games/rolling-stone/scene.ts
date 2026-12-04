@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox } from '../../shared/ceramic-look';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { directions, footprint, nextBlock, vectors, type Block, type Direction, type Game } from './engine';
@@ -35,7 +36,7 @@ export class StoneScene {
   };
 
   constructor(host: HTMLElement, private readonly onMove: (direction: Direction) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const { canvas } = this.mini;
@@ -66,19 +67,29 @@ export class StoneScene {
     this.game = game;
     this.mini.clear();
     const { tiles, goal, start } = game.level;
+    const m = this.mini;
+    const width = Math.max(...tiles.map(row => row.length));
+    const height = tiles.length;
+    // The icon tray: honey wood under an ivory ceramic rim; the path tiles sit on it as pillowy ceramic blocks.
+    m.box(-.3, -.3, width + .3, height + .3, -.66, -.34, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.22, -.22, width + .22, height + .22, -.36, -.24, '#f4e8d4', undefined, 'ceramic', .1);
     for (let y = 0; y < tiles.length; y++) {
       for (let x = 0; x < tiles[y].length; x++) {
         if (tiles[y][x] !== '#') continue;
         const target = x === goal.x && y === goal.y;
         const launch = x === start.x && y === start.y;
-        this.mini.box(x + .02, y + .02, x + .98, y + .98, -.38, -.08, '#a69b89');
-        this.mini.box(x + .025, y + .025, x + .975, y + .975, -.08, 0,
-          target ? '#d5a849' : launch ? '#a3b498' : '#d8cbb1', `${x},${y}`);
-        if (target) this.mini.label('★', x + .5, y + .5, .015);
+        m.box(x + .03, y + .03, x + .97, y + .97, -.24, 0, target ? '#f1e2c6' : launch ? '#dfe3cf' : '#f6ead6', `${x},${y}`, 'ceramic', .1);
+        m.contact(x + .03, y + .03, x + .97, y + .97, -.24, .08, .18);
+        if (target) {
+          // A glowing brass well marks the goal.
+          m.box(x + .17, y + .17, x + .83, y + .83, -.03, .004, '#e0b562', `${x},${y}`, 'metal', .05);
+          m.box(x + .24, y + .24, x + .76, y + .76, -.02, .008, '#d49a3a', `${x},${y}`, 'ceramic', .04);
+          m.glow(x + .5, y + .5, .05, 1.2, '#ffcf6e', .25);
+          m.label('★', x + .5, y + .5, .015);
+        } else if (launch) m.box(x + .3, y + .3, x + .7, y + .7, -.02, .004, '#9fae8a', `${x},${y}`, 'moss', .05);
       }
     }
-    this.stone = this.mini.mesh(new THREE.BoxGeometry(.94, 1.94, .94),
-      new THREE.MeshLambertMaterial({ color: '#69657f' }), 0, 0, 0);
+    this.stone = m.mesh(roundedBox(.94, 1.94, .94, .14), m.material('#b9a1cf'), 0, 0, 0);
     this.stone.castShadow = false;
     this.pose();
     this.mini.render();

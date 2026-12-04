@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { clueNeighbors, type Game } from './engine';
 import { BoardGesture, type GestureAction, type TileHit } from '../../shared/gestures';
 import { clampZoom, defaultYaw, dragPan, fitCamera } from '../../shared/camera';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { appendTouchCameraHint } from '../../shared/touch-camera-hint';
+import { ceramicMaterial, roundedBox, type Finish } from '../../shared/ceramic-look';
+import '../../shared/mini-scene.css';
 
 const colors = ['#596fa2', '#558976', '#bc657a', '#8573ae', '#b07845', '#4e919c', '#7c7182', '#514454'];
 const defaultTilt = Math.atan2(18, 20);
@@ -39,17 +41,19 @@ export class BoardScene {
   private center = new THREE.Vector3();
   private bounds = new THREE.Box3();
   private observer: ResizeObserver;
-  private tile = new RoundedBoxGeometry(.94, .34, .94, 2, .045);
-  private cap = new RoundedBoxGeometry(.81, .055, .81, 2, .025);
-  private stud = new THREE.BoxGeometry(.13, .025, .13);
+  // The shelf-icon look (docs/art/ICON_STYLE.md): soft rounded satin blocks with a brass flag pin.
+  private tile = roundedBox(.94, .34, .94, .1);
+  private cap = roundedBox(.81, .05, .81, .024);
+  private stud = new THREE.CylinderGeometry(.07, .07, .03, 16);
   private glyph = new THREE.PlaneGeometry(.63, .63);
-  private pole = new THREE.BoxGeometry(.045, .62, .045);
-  private flag = new THREE.BoxGeometry(.33, .24, .065);
-  private flagBase = new THREE.BoxGeometry(.25, .045, .25);
+  private pole = new THREE.CylinderGeometry(.024, .024, .62, 12);
+  private knob = new THREE.SphereGeometry(.055, 16, 10);
+  private flag = roundedBox(.33, .24, .05, .02);
+  private flagBase = new THREE.CylinderGeometry(.1, .13, .045, 20);
   private mine = new THREE.IcosahedronGeometry(.23, 0);
-  private spike = new THREE.BoxGeometry(.08, .12, .08);
-  private fuse = new THREE.BoxGeometry(.07, .14, .07);
-  private materials = new Map<string, THREE.MeshStandardMaterial>();
+  private spike = roundedBox(.08, .12, .08, .025);
+  private fuse = roundedBox(.07, .14, .07, .02);
+  private materials = new Map<string, THREE.Material>();
   private labelMaterials = new Map<string, THREE.MeshBasicMaterial>();
   private textures = new Map<string, THREE.CanvasTexture>();
   private dimmed = false;
@@ -70,19 +74,25 @@ export class BoardScene {
   private lastEffectTime?: number;
   private lost = false;
   private exploded = false;
-  private sun = new THREE.DirectionalLight(0xfff6e4, 2.1);
+  private sun = new THREE.DirectionalLight('#ffeed8', 3.6);
 
   constructor(private host: HTMLElement, private action: (floor:number,index:number,flag:boolean,doubleTap?:boolean)=>void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // Same ceramic renderer and light as MiniScene's look: 'ceramic'.
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = .98;
     this.renderer.setClearColor(0xfaf8f5, 0);
+    this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), .04).texture;
+    this.scene.environmentIntensity = .3;
+    host.classList.add('mini-ceramic');
     host.append(this.renderer.domElement);
     appendTouchCameraHint(host);
-    this.scene.add(new THREE.HemisphereLight(0xfffaf2, 0xc9b3c8, 1.9));
+    this.scene.add(new THREE.HemisphereLight('#fff3e2', '#c9a27a', .7));
     this.sun.position.set(-6, 12, 5); this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = .03;
+    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .02;
     this.ripple.visible = false;
     this.scene.add(this.sun, this.board, this.burst.object, this.chips.object, this.ripple);
     this.motion = new MaterialMotion(this.animateEffect, () => {
@@ -104,20 +114,24 @@ export class BoardScene {
       e.preventDefault(); this.cancel(); this.changeZoom(this.zoom * Math.exp(-e.deltaY * .001));
     }, {passive:false});
   }
-  private material(color:string) {
-    const key=color+(this.dimmed?':dim':'');
-    if(!this.materials.has(key)) this.materials.set(key,new THREE.MeshStandardMaterial({color,roughness:.78,transparent:this.dimmed,opacity:this.dimmed ? .3 : 1,depthWrite:!this.dimmed}));
+  /** Shared ceramic finishes; floors behind the active one get their own see-through copies. */
+  private material(color:string,finish:Finish='ceramic') {
+    const shared=ceramicMaterial(color,finish);
+    if(!this.dimmed)return shared;
+    const key=`${color}|${finish}`;
+    if(!this.materials.has(key)){const dim=shared.clone();Object.assign(dim,{transparent:true,opacity:.3,depthWrite:false});this.materials.set(key,dim);}
     return this.materials.get(key)!;
   }
   private label(text:string,color:string) {
     const key=text+color;
     if(!this.textures.has(key)) {
-      const c=document.createElement('canvas');c.width=c.height=128;
-      const ctx=c.getContext('2d')!;ctx.fillStyle=color;ctx.font=`bold ${text.length > 1 ? 55 : 86}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,64,69);
-      const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;this.textures.set(key,texture);
+      // 256px glyphs stay sharp at the ceramic look's 3x pixel ratio.
+      const c=document.createElement('canvas');c.width=c.height=256;
+      const ctx=c.getContext('2d')!;ctx.fillStyle=color;ctx.font=`bold ${text.length > 1 ? 110 : 172}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,128,138);
+      const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;this.textures.set(key,texture);
     }
     const materialKey=key+(this.dimmed?':dim':'');
-    if(!this.labelMaterials.has(materialKey)) this.labelMaterials.set(materialKey,new THREE.MeshBasicMaterial({map:this.textures.get(key),transparent:true,depthWrite:false,opacity:this.dimmed ? .35 : 1}));
+    if(!this.labelMaterials.has(materialKey)) this.labelMaterials.set(materialKey,new THREE.MeshBasicMaterial({map:this.textures.get(key),transparent:true,depthWrite:false,toneMapped:false,opacity:this.dimmed ? .35 : 1}));
     return this.labelMaterials.get(materialKey)!;
   }
   update(game:Game, active:number, exploded:boolean, inspected?:TileHit, action?:TileFeedback) {
@@ -141,6 +155,11 @@ export class BoardScene {
       this.dimmed=f!==active;
       const floor=new THREE.Group();
       floor.position.set(exploded?(f-(floors-1)/2)*1.4:0,exploded?f*2.3:0,exploded?-(f-(floors-1)/2)*1.4:0);this.board.add(floor);
+      // The icon tray: tiles rest on an ivory ceramic plate over a honey wood slab. Not pickable.
+      for(const [pad,y0,y1,color,finish,radius] of [[.34,-.46,-.24,'#cf9a62','wood',.14],[.18,-.27,-.16,'#f4e8d4','ceramic',.1]] as const){
+        const tray=new THREE.Mesh(roundedBox(width+pad*2,y1-y0,height+pad*2,radius),this.material(color,finish));
+        tray.position.y=(y0+y1)/2;tray.receiveShadow=true;tray.castShadow=!this.dimmed;floor.add(tray);
+      }
       const batches=new Map<string,Batch>();
       const add=(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number,hit?:TileHit,rx=0,rz=0)=>{
         const key=geometry.uuid+material.uuid;
@@ -153,25 +172,26 @@ export class BoardScene {
         const x=i%width-(width-1)/2,z=Math.floor(i/width)-(height-1)/2;
         const hit=game.exploded?.floor===f&&game.exploded.index===i;
         const mine=cell.mine&&(cell.revealed||game.status==='lost');
-        add(this.tile,this.material(hit?'#ca617b':cell.revealed?'#d8d8e5':f===active?'#dc91ac':'#dfb1bf'),x,0,z,f===active?{floor:f,index:i,revealed:cell.revealed&&!cell.mine}:undefined);
+        add(this.tile,this.material(hit?'#c45a66':cell.revealed?'#e9dcc6':f===active?'#d98c88':'#ddaaa2'),x,0,z,f===active?{floor:f,index:i,revealed:cell.revealed&&!cell.mine}:undefined);
         const selected=source?.floor===f&&source.index===i,targeted=footprint.has(`${f}:${i}`);
-        add(this.cap,this.material(hit?'#f18f9d':selected?'#efcf94':targeted?'#b8dbe0':cell.revealed?'#f4f0eb':f===active?'#f5bdce':'#efd5dc'),x,.19,z);
+        add(this.cap,this.material(hit?'#e8848c':selected?'#efcf94':targeted?'#b8dbe0':cell.revealed?'#f7eedf':f===active?'#e59d97':'#ebc3bb'),x,.19,z);
         if(selected||targeted){
           const corners=[[-.43,-.43],[.43,-.43],[.43,.43],[-.43,.43]].map(([dx,dz])=>new THREE.Vector3(x+dx,.235,z+dz));
           floor.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners),new THREE.LineBasicMaterial({color:selected?'#957035':'#477c90'})));
         }
         if(cell.flagged&&!mine){
-          add(this.pole,this.material('#94734d'),x,.5,z);
-          add(this.flag,this.material('#c95379'),x+.14,.68,z);
-          add(this.flagBase,this.material('#e9bc79'),x,.25,z);
+          add(this.pole,this.material('#d8a955','metal'),x,.5,z);
+          add(this.knob,this.material('#d8a955','metal'),x,.82,z);
+          add(this.flag,this.material('#e8645a'),x+.18,.66,z);
+          add(this.flagBase,this.material('#d8a955','metal'),x,.24,z);
         }else if(mine){
-          add(this.mine,this.material('#645773'),x,.42,z);
-          for(let a=0;a<4;a++)add(this.spike,this.material('#e9d9d5'),x+Math.cos(a*Math.PI/2)*.2,.44,z+Math.sin(a*Math.PI/2)*.2,undefined,0,a*Math.PI/2);
-          add(this.fuse,this.material('#e9d9d5'),x,.65,z);
+          add(this.mine,this.material('#5e5170','gloss'),x,.42,z);
+          for(let a=0;a<4;a++)add(this.spike,this.material('#f1e4d2'),x+Math.cos(a*Math.PI/2)*.2,.44,z+Math.sin(a*Math.PI/2)*.2,undefined,0,a*Math.PI/2);
+          add(this.fuse,this.material('#d8a955','metal'),x,.65,z);
         }else if(cell.revealed&&(cell.adjacent||cell.clueType==='above'||cell.clueType==='below')){
           const arrow=cell.clueType==='above'?'↑':cell.clueType==='below'?'↓':'';
           add(this.glyph,this.label(`${arrow}${cell.adjacent}`,arrow?'#615486':colors[cell.adjacent-1]??'#514454'),x,.225,z,undefined,-Math.PI/2);
-        }else if(!cell.revealed)add(this.stud,this.material('#f9d5de'),x,.23,z);
+        }else if(!cell.revealed)add(this.stud,this.material('#f3c4bc'),x,.23,z);
       });
       for(const batch of batches.values()){
         const mesh=new THREE.InstancedMesh(batch.geometry,batch.material,batch.matrices.length);

@@ -3,6 +3,7 @@ import { canMove, type Car, type Game, type Move } from './engine';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
+import type { Finish } from '../../shared/ceramic-look';
 import { SlideGesture, type Point } from './projection';
 
 function shade(hex: string, amount: number): string {
@@ -40,7 +41,7 @@ export class TrafficScene {
       this.clearInput();
       this.clearEffect();
       if (this.game) this.draw();
-    });
+    }, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     this.mini.canvas.setAttribute('aria-label', '3D parking garden. Drag a car along its length. Drag with two fingers to rotate the board.');
@@ -68,8 +69,8 @@ export class TrafficScene {
   }
   cancelInput(): void { this.mini.cancelInput(); }
   private clearInput(): void { this.gesture.cancel(); this.pointers.clear(); this.multiTouch = false; }
-  private box(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, color: string, owner?: string) {
-    return this.mini.box(x0, y0, x1, y1, z0, z1, color, owner);
+  private box(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, color: string, owner?: string, finish: Finish = 'ceramic', radius = .07) {
+    return this.mini.box(x0, y0, x1, y1, z0, z1, color, owner, finish, radius);
   }
   private car(car: Car): void {
     const slide = this.slide?.car.id === car.id ? this.slide : undefined;
@@ -77,24 +78,27 @@ export class TrafficScene {
     const add = (mesh: THREE.Object3D | undefined, wheel = false) => {
       if (mesh && slide) slide.parts.push({ mesh, position: mesh.position[axis], scale: mesh.scale[axis], wheel });
     };
-    const box = (u0:number,v0:number,u1:number,v1:number,z0:number,z1:number,color:string) => {
+    const box = (u0:number,v0:number,u1:number,v1:number,z0:number,z1:number,color:string,finish:Finish='ceramic',radius=.07) => {
       add(this.box(car.x+(car.axis==='h'?u0:v0),car.y+(car.axis==='h'?v0:u0),
-        car.x+(car.axis==='h'?u1:v1),car.y+(car.axis==='h'?v1:u1),z0,z1,color,car.id));
+        car.x+(car.axis==='h'?u1:v1),car.y+(car.axis==='h'?v1:u1),z0,z1,color,car.id,finish,radius));
     };
-    box(.12,.1,car.length-.12,.9,.07,.19,'#726774');
-    box(.1,.08,car.length-.1,.92,.18,.48,car.color);
+    // Wooden toy cars like the icon: rounded painted body, cream windows, walnut wheels with brass hubs.
+    const [x1,y1]=car.axis==='h'?[car.x+car.length,car.y+1]:[car.x+1,car.y+car.length];
+    this.mini.contact(car.x+.1,car.y+.1,x1-.1,y1-.1,0,.12,.3);
+    box(.12,.1,car.length-.12,.9,.07,.19,'#6e5442','wood',.04);
+    box(.1,.08,car.length-.1,.92,.16,.48,car.color,'ceramic',.13);
     for (const u of [.36, car.length - .36]) for (const v of [.06, .94]) {
-      const wheel = new THREE.CylinderGeometry(.115, .115, .12, 8);
-      if (car.axis === 'h') wheel.rotateX(Math.PI / 2);
-      else wheel.rotateZ(Math.PI / 2);
-      add(this.mini.mesh(wheel, new THREE.MeshLambertMaterial({ color: '#615b69', flatShading: true }),
-        car.x + (car.axis === 'h' ? u : v), car.y + (car.axis === 'h' ? v : u), .115, car.id), true);
+      const wheel = new THREE.CylinderGeometry(.115, .115, .12, 20), hub = new THREE.CylinderGeometry(.045, .045, .14, 12);
+      for (const g of [wheel, hub]) if (car.axis === 'h') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);
+      const [wx, wy] = [car.x + (car.axis === 'h' ? u : v), car.y + (car.axis === 'h' ? v : u)];
+      add(this.mini.mesh(wheel, this.mini.material('#6b4a33', 'wood'), wx, wy, .115, car.id), true);
+      add(this.mini.mesh(hub, this.mini.material('#e0b562', 'metal'), wx, wy, .115, car.id), true);
     }
     const cab = car.length===3?car.length-1.05:.49;
-    box(cab,.18,cab+.78,.82,.47,.68,'#a9c4cb');
-    box(cab-.05,.13,cab+.83,.87,.67,.76,car.color);
-    if (car.length===3) box(.23,.18,1.65,.82,.47,.57,shade(car.color,.93));
-    for (const v of [.23,.64]) box(car.length-.13,v,car.length-.075,v+.12,.28,.39,'#fff0b5');
+    box(cab,.18,cab+.78,.82,.46,.68,'#f4ead8','gloss',.06);
+    box(cab-.05,.13,cab+.83,.87,.67,.76,car.color,'ceramic',.04);
+    if (car.length===3) box(.23,.18,1.65,.82,.46,.57,shade(car.color,.93),'ceramic',.05);
+    for (const v of [.23,.64]) box(car.length-.13,v,car.length-.065,v+.12,.28,.39,'#ffe6a3','glow',.02);
     add(this.mini.label(car.id==='coral'?'★':car.id.replace(/^car-/,'').slice(0,2).toUpperCase(),
       car.x+(car.axis==='h'?cab+.39:.5),car.y+(car.axis==='h'?.5:cab+.39),.79));
   }
@@ -102,20 +106,26 @@ export class TrafficScene {
     const game=this.game;if(!game)return;
     this.mini.clear();
     if (this.slide) this.slide.parts = [];
-    this.box(-.16,-.16,6.16,6.16,-.48,-.08,'#bd946c');
-    for(let y=0;y<6;y++)for(let x=0;x<6;x++)this.box(x+.025,y+.025,x+.975,y+.975,-.075,0,(x+y)%2?'#ede5d5':'#f3ecde');
+    // The icon tray: honey wood slab, a light wood parking floor and a rounded ivory ceramic rim.
+    this.box(-.46,-.46,6.46,6.46,-.6,-.22,'#cf9a62',undefined,'wood',.14);
+    this.box(-.32,-.32,6.32,6.32,-.26,-.06,'#f4e8d4',undefined,'ceramic',.1);
+    for(let y=0;y<6;y++)for(let x=0;x<6;x++)this.box(x+.02,y+.02,x+.98,y+.98,-.1,0,(x+y)%2?'#e2bb88':'#e9c695',undefined,'wood',.03);
     // The near-right rim has a physical gap for the coral car's exit.
-    this.box(-.18,-.18,6.18,-.03,0,.27,'#d3b68c');
-    this.box(-.18,-.03,-.03,6.18,0,.27,'#d3b68c');
-    this.box(-.03,6.03,6.18,6.18,0,.2,'#d3b68c');
-    this.box(6.03,-.03,6.18,1.93,0,.2,'#d3b68c');
-    this.box(6.03,3.07,6.18,6.03,0,.2,'#d3b68c');
-    this.box(6.18,2.08,7.18,2.92,-.1,.01,'#d4c7ac');
-    for(const y of [1.9,3.1]){this.box(6.04,y-.055,6.15,y+.055,0,.56,'#af8645');this.box(6.005,y-.09,6.185,y+.09,.53,.64,'#d6b16c');}
-    for(const [x,y] of [[-.4,-.4],[6.5,5.7]]){
-      this.box(x-.2,y-.2,x+.2,y+.2,-.1,.18,'#b98e68');
-      this.box(x-.23,y-.22,x+.22,y+.23,.16,.48,'#91a780');
-      this.box(x-.12,y-.15,x+.15,y+.1,.46,.63,'#adc29a');
+    const rim=(x0:number,y0:number,x1:number,y1:number,top:number)=>this.box(x0,y0,x1,y1,-.08,top,'#f4e8d4',undefined,'ceramic',.07);
+    rim(-.32,-.32,6.32,-.02,.3);
+    rim(-.32,-.02,-.02,6.32,.3);
+    rim(-.02,6.02,6.32,6.32,.24);
+    rim(6.02,-.02,6.32,1.95,.24);
+    rim(6.02,3.05,6.32,6.02,.24);
+    this.box(6.2,2.08,7.18,2.92,-.12,.01,'#ddb47e',undefined,'wood',.05);
+    for(const y of [1.9,3.1]){
+      this.box(6.11,y-.05,6.23,y+.05,.2,.56,'#e0b562',undefined,'metal',.04);
+      this.mini.mesh(new THREE.SphereGeometry(.085,16,12),this.mini.material('#e0b562','metal'),6.17,y,.62);
+    }
+    for(const [x,y] of [[-.75,-.75],[6.8,5.7]]){
+      this.box(x-.2,y-.2,x+.2,y+.2,-.22,.16,'#d98c7a',undefined,'ceramic',.08);
+      this.mini.mesh(new THREE.SphereGeometry(.26,20,14),this.mini.material('#8fa774','moss'),x,y,.36);
+      this.mini.mesh(new THREE.SphereGeometry(.17,16,12),this.mini.material('#a3b986','moss'),x+.06,y-.05,.58);
     }
     const preview=this.gesture.preview;
     const cars=game.cars.map(car=>preview?.id===car.id?{...car,x:car.x+(car.axis==='h'?preview.delta:0),y:car.y+(car.axis==='v'?preview.delta:0)}:car);
@@ -124,7 +134,7 @@ export class TrafficScene {
       const x0=selected.x-.035,y0=selected.y-.035;
       const x1=selected.x+(selected.axis==='h'?selected.length:1)+.035,y1=selected.y+(selected.axis==='v'?selected.length:1)+.035;
       for(const [a,b,c,d] of [[x0,y0,x1,y0+.035],[x0,y1-.035,x1,y1],[x0,y0,x0+.035,y1],[x1-.035,y0,x1,y1]])
-        this.box(a,b,c,d,.005,.035,'#b28a43',selected.id);
+        this.box(a,b,c,d,.005,.035,'#c9993f',selected.id,'metal',.01);
     }
     cars.forEach(car=>this.car(car));
     if(game.status!=='won')this.mini.label('→',6.64,2.5,.035);

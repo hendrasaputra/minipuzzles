@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import { roundedBox } from '../../shared/ceramic-look';
 import { MiniScene } from '../../shared/mini-scene';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { sorted, type Game, type Move } from './engine';
 
 export const palette = [
-  { name: 'Coral', mark: 'C', paint: '#bc6e60' },
-  { name: 'Blue', mark: 'B', paint: '#588da1' },
-  { name: 'Green', mark: 'G', paint: '#75966b' },
-  { name: 'Purple', mark: 'P', paint: '#8e7099' },
-  { name: 'Yellow', mark: 'Y', paint: '#ad813c' },
+  { name: 'Coral', mark: 'C', paint: '#c9705f' },
+  { name: 'Blue', mark: 'B', paint: '#5f8fb4' },
+  { name: 'Green', mark: 'G', paint: '#7e9a64' },
+  { name: 'Purple', mark: 'P', paint: '#8f74a6' },
+  { name: 'Yellow', mark: 'Y', paint: '#c18d3a' },
 ];
 
 export function stackName(index: number): string {
@@ -39,7 +40,7 @@ export class StackScene {
   };
 
   constructor(host: HTMLElement, onStack: (index: number) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     this.mini.effects.add(this.dust.object);
     const canvas = this.mini.canvas;
@@ -119,21 +120,25 @@ export class StackScene {
     const columns = Math.min(4, game.stacks.length);
     const rows = Math.ceil(game.stacks.length / columns);
     const point = (index: number) => stackPoint(game, index);
-    this.mini.box(-.08, -.08, columns * pitch + .04, rows * pitch + .12, -.29, -.08, '#b1a18c');
-    this.mini.box(-.02, -.02, columns * pitch, rows * pitch + .07, -.08, 0, '#e5d7bf');
+    const m = this.mini, width = columns * pitch, depth = rows * pitch + .05;
+    // The icon tray: an ivory ceramic rim on a honey wood board.
+    m.box(-.3, -.3, width + .3, depth + .3, -.5, -.18, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.12, -.12, width + .12, depth + .12, -.2, 0, '#f4e8d4', undefined, 'ceramic', .1);
     game.stacks.forEach((stack, index) => {
       const [x, y] = point(index);
       const owner = String(index);
-      this.mini.box(x - .49, y - .48, x + .49, y + .48, 0, .08,
-        index === selected ? '#d9b567' : sorted(stack, game.level.capacity) ? '#a3b48e' : '#c5b5a0', owner);
-      this.mini.box(x - .17, y + .40, x + .17, y + .61, .08, .13, '#6b5b52', owner);
+      m.box(x - .49, y - .48, x + .49, y + .48, 0, .08,
+        index === selected ? '#e0b562' : sorted(stack, game.level.capacity) ? '#a9bb8e' : '#e4cfae', owner,
+        index === selected ? 'metal' : 'ceramic', .06);
+      m.contact(x - .49, y - .48, x + .49, y + .48, 0, .1, .2);
+      m.box(x - .22, y + .36, x + .22, y + .65, .08, .13, '#7d5433', owner, 'wood', .04);
       this.mini.label(stackName(index), x, y + .51, .136);
       stack.forEach((color, i) => {
         const low = .08 + blockHeight * i;
         const paint = palette[color].paint;
         if (move?.to === index && i === stack.length - 1) {
-          const mesh = this.mini.mesh(new THREE.BoxGeometry(.79, blockHeight - .023, .79),
-            new THREE.MeshLambertMaterial({ color: paint }), x, y, low + (blockHeight - .023) / 2, owner);
+          const mesh = m.mesh(roundedBox(.79, blockHeight - .023, .79, .08),
+            m.material(paint), x, y, low + (blockHeight - .023) / 2, owner);
           mesh.castShadow = false;
           const [fromX, fromY] = point(move.from);
           const fromHeight = .08 + blockHeight * game.stacks[move.from].length + (blockHeight - .023) / 2;
@@ -142,7 +147,7 @@ export class StackScene {
             elapsed: 0, landed: false, sorted: sorted(stack, game.level.capacity),
           };
         } else {
-          this.mini.box(x - .395, y - .395, x + .395, y + .395, low, low + blockHeight - .023, paint, owner);
+          m.box(x - .395, y - .395, x + .395, y + .395, low, low + blockHeight - .023, paint, owner, 'ceramic', .08);
         }
       });
       if (stack.length) this.mini.label(palette[stack.at(-1)!].mark, x, y, .067 + blockHeight * stack.length);

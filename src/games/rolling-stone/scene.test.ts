@@ -14,6 +14,9 @@ vi.mock('../../shared/mini-scene', () => ({
     effects = new THREE.Group();
     canvas = { setAttribute() {}, addEventListener() {} };
     box() {}
+    material() { return new THREE.MeshBasicMaterial(); }
+    contact() {}
+    glow() {}
     clear() {}
     label() {}
     render() {}

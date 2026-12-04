@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MiniScene } from '../../shared/mini-scene';
+import type { Finish } from '../../shared/ceramic-look';
 import { MaterialMotion } from '../../shared/material-motion';
 import { trackPorts, type Cell, type Direction, type Game, type Track } from './engine';
 import { CUP_HEIGHT, MARBLE_RADIUS, ROLL_HEIGHT, RollEffect, marbleParticles, steps, trackCurve } from './roll-effect';
@@ -19,7 +20,7 @@ export class MarbleScene {
 
   constructor(host: HTMLElement, private readonly onSelect: (id: string) => void,
     private readonly onRotate: (id: string) => void, private readonly onRoll: () => void) {
-    this.mini = new MiniScene(host, this.clearPress);
+    this.mini = new MiniScene(host, this.clearPress, { look: 'ceramic' });
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const { canvas } = this.mini;
     canvas.setAttribute('aria-label', '3D marble workshop. Tap a track to turn it or tap the marble to roll. Drag with two fingers to rotate the board.');
@@ -106,12 +107,12 @@ export class MarbleScene {
     this.onRotate(press.target);
   };
 
-  private rail(points: THREE.Vector3[], radius: number, color: string, owner?: string): void {
+  private rail(points: THREE.Vector3[], radius: number, color: string, owner?: string, finish: Finish = 'ceramic'): void {
     const curve = points.length === 2
       ? new THREE.LineCurve3(points[0], points[1])
       : new THREE.CatmullRomCurve3(points);
     this.mini.mesh(new THREE.TubeGeometry(curve, Math.max(1, points.length * 2), radius, 7, false),
-      new THREE.MeshLambertMaterial({ color }), 0, 0, 0, owner);
+      this.mini.material(color, finish), 0, 0, 0, owner);
   }
 
   private rails(track: Track, selected: boolean): void {
@@ -128,12 +129,13 @@ export class MarbleScene {
         point.z -= tangent.x * .164 * side;
         rail.push(point);
       }
-      this.rail(rail, .047, selected ? '#e0a862' : '#bd8650', track.id);
+      // Blush ceramic walls like the icon's slide; brass when the track is selected.
+      this.rail(rail, .047, selected ? '#e0b562' : '#e39a90', track.id, selected ? 'metal' : 'ceramic');
     }
     const groove = trackCurve(track, entry, exit, 0);
     const liner = new THREE.TubeGeometry(groove, segments * 2, .143, 8, false);
     liner.scale(1, .13, 1);
-    this.mini.mesh(liner, new THREE.MeshLambertMaterial({ color: '#876044' }), 0, 0, .156, track.id);
+    this.mini.mesh(liner, this.mini.material('#d97f76'), 0, 0, .156, track.id);
   }
 
   private terminalRails(cell: Cell, tracks: Track[], launch: boolean): void {
@@ -150,33 +152,37 @@ export class MarbleScene {
       this.rail([
         new THREE.Vector3(x + dx * start + offsetX, .204, z + dy * start + offsetZ),
         new THREE.Vector3(x + dx * .5 + offsetX, .204, z + dy * .5 + offsetZ),
-      ], .047, '#c3975c');
+      ], .047, '#d8ad5f', undefined, 'metal');
     }
   }
 
   private draw(game: Game, selectedId: string | null): void {
     const { width, height, source, goal } = game.level;
-    this.mini.clear();
-    this.mini.box(-.17, -.17, width + .17, height + .17, -.39, -.12, '#927456');
-    this.mini.box(-.12, -.12, width + .12, height + .12, -.12, -.035, '#be9c73');
+    const m = this.mini;
+    m.clear();
+    // The icon tray: honey wood under a raised ivory ceramic rim.
+    m.box(-.3, -.3, width + .3, height + .3, -.46, -.12, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.22, -.22, width + .22, height + .22, -.14, .01, '#f4e8d4', undefined, 'ceramic', .12);
 
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      this.mini.box(x + .025, y + .025, x + .975, y + .975, -.035, .025,
-        (x + y) % 2 ? '#e6d1ae' : '#ead9bc');
+      m.box(x + .02, y + .02, x + .98, y + .98, -.06, .025,
+        (x + y) % 2 ? '#efe3d1' : '#f8eee0', undefined, 'ceramic', .04);
     }
 
     for (const track of game.tracks) {
       const { x, y, id } = track;
       const selected = id === selectedId;
-      this.mini.box(x + .043, y + .043, x + .957, y + .957, .025, .113,
-        selected ? '#a77443' : '#ad8055', id);
-      this.mini.box(x + .065, y + .065, x + .935, y + .935, .113, .158,
-        selected ? '#e9bd7e' : '#dcb484', id);
+      m.box(x + .043, y + .043, x + .957, y + .957, .025, .113,
+        selected ? '#c98d4c' : '#b9844f', id, 'wood', .05);
+      m.box(x + .065, y + .065, x + .935, y + .935, .113, .158,
+        selected ? '#f3cf86' : '#dcae74', id, selected ? 'ceramic' : 'wood', .04);
+      m.contact(x + .043, y + .043, x + .957, y + .957, .025, .12, .22);
       this.rails(track, selected);
     }
 
-    this.mini.box(source.x + .08, source.y + .08, source.x + .92, source.y + .92,
-      .025, .155, '#c49767', marbleTarget);
+    m.box(source.x + .08, source.y + .08, source.x + .92, source.y + .92,
+      .025, .155, '#cf9a62', marbleTarget, 'wood', .08);
+    m.contact(source.x + .08, source.y + .08, source.x + .92, source.y + .92, .025, .12, .22);
     this.terminalRails(source, game.tracks, true);
 
     const bowl = new THREE.LatheGeometry([
@@ -185,15 +191,16 @@ export class MarbleScene {
       new THREE.Vector2(.267, .153), new THREE.Vector2(.205, .093),
       new THREE.Vector2(0, .093),
     ], 24);
-    this.mini.mesh(bowl, new THREE.MeshLambertMaterial({ color: '#fff0d4', side: THREE.DoubleSide }),
+    m.mesh(bowl, new THREE.MeshStandardMaterial({ color: '#f8eedd', roughness: .45, side: THREE.DoubleSide }),
       goal.x + .5, goal.y + .5, 0);
+    m.contact(goal.x + .18, goal.y + .18, goal.x + .82, goal.y + .82, .025, .1, .24);
     this.terminalRails(goal, game.tracks, false);
 
     const resting = game.status === 'won' ? goal : source;
     const geometry = new THREE.SphereGeometry(MARBLE_RADIUS, 20, 14);
     const position = geometry.getAttribute('position');
-    const coral = new THREE.Color('#cc634f');
-    const stripe = new THREE.Color('#ffcfac');
+    const coral = new THREE.Color('#e06a58');
+    const stripe = new THREE.Color('#ffd9bf');
     const colors: number[] = [];
     for (let index = 0; index < position.count; index++) {
       const band = position.getY(index) + position.getX(index) * .65 + position.getZ(index) * .35;
@@ -201,8 +208,8 @@ export class MarbleScene {
       colors.push(color.r, color.g, color.b);
     }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    this.marble = this.mini.mesh(geometry, new THREE.MeshPhongMaterial({
-      vertexColors: true, shininess: 72, specular: '#fff3d8',
+    this.marble = this.mini.mesh(geometry, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .22,
     }), resting.x + .5, resting.y + .5, game.status === 'won' ? CUP_HEIGHT : ROLL_HEIGHT, marbleTarget);
     this.marble.castShadow = false;
     this.particles = marbleParticles(this.mini, source);

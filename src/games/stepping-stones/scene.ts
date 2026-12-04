@@ -4,6 +4,9 @@ import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
 import { offsets, type Direction, type Game } from './engine';
 
+/** The coral path line runs along the stone tops. */
+const lineZ = .2125;
+
 export class StoneScene {
   private readonly mini: MiniScene;
   private readonly motion: MaterialMotion;
@@ -16,7 +19,7 @@ export class StoneScene {
   private previous?: number;
 
   constructor(host: HTMLElement, private readonly onStone: (cell: number, dragging: boolean) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const { canvas } = this.mini;
@@ -88,7 +91,7 @@ export class StoneScene {
     if (this.retract) {
       const { mesh, x, z, dx, dz } = this.retract;
       mesh.scale.set(dx ? 1 - t : 1, 1, dz ? 1 - t : 1);
-      mesh.position.set(x + dx * (1 - t) / 2, .1075, z + dz * (1 - t) / 2);
+      mesh.position.set(x + dx * (1 - t) / 2, lineZ, z + dz * (1 - t) / 2);
       mesh.visible = t < 1;
     }
     if (!this.burst.update(this.elapsed) && t === 1) this.motion.stop();
@@ -107,20 +110,39 @@ export class StoneScene {
     const head = game.path.at(-1)!;
     const start = route[0];
     const finish = route.at(-1)!;
-    this.mini.box(-.19, -.19, size + .19, size + .19, -.28, -.05, '#8ba9a4');
-    this.mini.box(-.12, -.12, size + .12, size + .12, -.05, 0, '#b2d3cf');
+    const m = this.mini;
+    // The icon pond: a honey wood tray with a raised rim around calm sage water.
+    m.box(-.2, -.2, size + .2, size + .2, -.42, -.1, '#cf9a62', undefined, 'wood', .06);
+    m.box(-.14, -.14, size + .14, size + .14, -.14, 0, '#86a693', undefined, 'gloss', .04);
+    // Long sides run the full length and short sides sit a hair lower, so the corners overlap without flicker.
+    for (const [x0, y0, x1, y1, top] of [[-.36, -.36, size + .36, -.12, .12], [-.36, size + .12, size + .36, size + .36, .12],
+      [-.36, -.36, -.12, size + .36, .116], [size + .12, -.36, size + .36, size + .36, .116]]) {
+      m.box(x0, y0, x1, y1, -.42, top, '#d4a26c', undefined, 'wood', .1);
+    }
+    const pad = m.material('#a4bd72', 'moss');
+    for (let cell = 0; cell < size * size; cell++) {
+      if (route.includes(cell) || (cell * 7 + 3) % 5) continue;
+      const leaf = m.mesh(new THREE.CircleGeometry(.2 + cell % 3 * .04, 24, .4, Math.PI * 2 - .55), pad,
+        cell % size + .35 + cell % 2 * .3, Math.floor(cell / size) + .4 + cell % 3 * .1, .014);
+      leaf.rotation.set(-Math.PI / 2, 0, cell);
+      leaf.castShadow = false;
+    }
+    const disc = (radius: number, height: number) => new THREE.CylinderGeometry(radius - .02, radius, height, 40);
     for (const cell of route) {
       const x = cell % size;
       const y = Math.floor(cell / size);
       const visited = game.path.includes(cell);
-      this.mini.box(x + .08, y + .08, x + .92, y + .92, 0, .14, '#9aa99a', String(cell));
-      const color = cell === head ? '#c69851' : visited ? '#819c73' : cell === finish ? '#789ba7' : '#eee4cb';
-      if (animate && cell === head) {
-        const mesh = this.mini.mesh(new THREE.BoxGeometry(.78, .06, .78),
-          new THREE.MeshLambertMaterial({ color }), x + .5, y + .5, .17, String(cell));
-        this.pulse = { mesh };
-      } else this.mini.box(x + .11, y + .11, x + .89, y + .89, .14, .2, color, String(cell));
-      if (cell === start || cell === finish) this.mini.label(cell === start ? 'S' : 'F', x + .5, y + .5, .214);
+      m.mesh(disc(.43, .14), m.material('#e8dcc5'), x + .5, y + .5, .07, String(cell));
+      m.contact(x + .1, y + .1, x + .9, y + .9, 0, .1, .22);
+      const color = cell === head ? '#e58e7c' : visited ? '#8ea86a' : cell === finish ? '#8fa6bf' : '#f6ecdc';
+      const top = m.mesh(disc(.41, .06), m.material(color), x + .5, y + .5, .17, String(cell));
+      if (animate && cell === head) this.pulse = { mesh: top };
+      if (cell === start || cell === finish) m.label(cell === start ? 'S' : 'F', x + .5, y + .5, lineZ + .03);
+      if (cell === finish) {
+        // A small brass post marks the finish, like the icon.
+        m.mesh(new THREE.CylinderGeometry(.045, .06, .32, 16), m.material('#e0b562', 'metal'), x + .78, y + .22, .36, String(cell));
+        m.mesh(new THREE.SphereGeometry(.09, 20, 14), m.material('#e0b562', 'metal'), x + .78, y + .22, .55, String(cell));
+      }
     }
     for (let i = 1; i < game.path.length; i++) {
       const a = game.path[i - 1];
@@ -129,8 +151,8 @@ export class StoneScene {
       const y = Math.floor(a / size) + .5;
       const dx = b % size + .5;
       const dy = Math.floor(b / size) + .5;
-      this.mini.box(Math.min(x, dx) - .055, Math.min(y, dy) - .055,
-        Math.max(x, dx) + .055, Math.max(y, dy) + .055, .09, .125, '#b17f4d');
+      m.box(Math.min(x, dx) - .055, Math.min(y, dy) - .055,
+        Math.max(x, dx) + .055, Math.max(y, dy) + .055, lineZ - .0175, lineZ + .0175, '#d9705f', undefined, 'ceramic', .025);
     }
     const x = head % size + .5;
     const z = Math.floor(head / size) + .5;
@@ -146,7 +168,7 @@ export class StoneScene {
       const dx = removed % size + .5 - x;
       const dz = Math.floor(removed / size) + .5 - z;
       const mesh = this.mini.mesh(new THREE.BoxGeometry(Math.abs(dx) || .11, .035, Math.abs(dz) || .11),
-        new THREE.MeshLambertMaterial({ color: '#b17f4d' }), x + dx / 2, z + dz / 2, .1075);
+        this.mini.material('#d9705f'), x + dx / 2, z + dz / 2, lineZ);
       this.retract = { mesh, x, z, dx, dz };
     }
     this.mini.render();

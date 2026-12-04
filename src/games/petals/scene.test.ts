@@ -6,7 +6,7 @@ import { BoardScene } from './scene';
 vi.mock('../../shared/touch-camera-hint', () => ({ appendTouchCameraHint() {} }));
 vi.mock('three', async importOriginal => {
   const actual = await importOriginal<typeof import('three')>();
-  return { ...actual, WebGLRenderer: class {
+  return { ...actual, PMREMGenerator: class { fromScene() { return { texture: null }; } }, WebGLRenderer: class {
     shadowMap = {};
     domElement = {};
     setPixelRatio() {}
@@ -23,10 +23,10 @@ function fixture() {
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
   vi.stubGlobal('ResizeObserver', class { observe() {} });
-  vi.stubGlobal('document', { addEventListener() {}, createElement() { return { width: 128, height: 128, getContext() { return { fillText() {} }; } }; } });
+  vi.stubGlobal('document', { addEventListener() {}, createElement() { return { width: 128, height: 128, getContext() { return new Proxy({}, { get: () => () => ({ addColorStop() {} }) }); } }; } });
   const events = new Map<string, (event: PointerEvent) => void>();
   const host = {
-    clientWidth: 390, clientHeight: 400, append() {}, setPointerCapture() {},
+    clientWidth: 390, clientHeight: 400, append() {}, setPointerCapture() {}, classList: { add() {} },
     addEventListener(type: string, handler: (event: PointerEvent) => void) { events.set(type, handler); },
     getBoundingClientRect() { return { left: 0, top: 0, width: 390, height: 400 }; },
   } as unknown as HTMLElement;

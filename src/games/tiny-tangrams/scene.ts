@@ -34,7 +34,7 @@ export class TangramScene {
   constructor(host: HTMLElement,
     private readonly onTap: (cell: Point | undefined, point: Point) => void,
     private readonly onHold: (point: Point) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const canvas = this.mini.canvas;
@@ -94,23 +94,28 @@ export class TangramScene {
     this.onTap(cell, point);
   };
 
-  private shape(tiles: Triangle[], low: number, high: number, color: string, opacity = 1) {
-    const positions: number[] = [];
-    const push = ([x, y]: Point, height: number) => positions.push(x, height, y);
+  private shape(tiles: Triangle[], low: number, high: number, color: string, opacity = 1, finish: 'wood' | 'ceramic' = 'wood') {
+    const positions: number[] = [], uvs: number[] = [];
+    // Texture coordinates follow board units, so wood grain runs evenly across each piece.
+    const push = ([x, y]: Point, height: number, u = x, v = y) => { positions.push(x, height, y); uvs.push(u, v); };
     for (const tile of tiles) {
       const [a, b, c] = vertices(tile);
       push(a, high); push(c, high); push(b, high);
     }
     for (const [a, b] of boundary(tiles)) {
-      push(a, low); push(a, high); push(b, high);
-      push(a, low); push(b, high); push(b, low);
+      const ua = a[0] + a[1], ub = b[0] + b[1];
+      push(a, low, ua, low); push(a, high, ua, high); push(b, high, ub, high);
+      push(a, low, ua, low); push(b, high, ub, high); push(b, low, ub, low);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.computeVertexNormals();
-    const mesh = this.mini.mesh(geometry, new THREE.MeshLambertMaterial({
-      color, opacity, transparent: opacity < 1, depthWrite: opacity === 1,
-    }), 0, 0, 0);
+    // Solid pieces share the cached wood finish; the see-through preview needs its own material.
+    const material = opacity < 1
+      ? new THREE.MeshStandardMaterial({ color, opacity, transparent: true, depthWrite: false, roughness: .6 })
+      : this.mini.material(color, finish);
+    const mesh = this.mini.mesh(geometry, material, 0, 0, 0);
     if (opacity < 1) mesh.castShadow = false;
     return mesh;
   }
@@ -147,16 +152,19 @@ export class TangramScene {
     this.elapsed = 0;
     this.mini.clear();
     const { width, height, target, pieces } = game.level;
-    this.mini.box(-.18, -.18, width + .18, height + .18, -.30, -.04, '#8e9380');
+    const m = this.mini;
+    // The icon tray: an ivory ceramic board on honey wood.
+    m.box(-.62, -.32, width + .32, height + .62, -.5, -.18, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.16, -.16, width + .16, height + .16, -.22, -.03, '#f4e8d4', undefined, 'ceramic', .1);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      this.mini.box(x + .013, y + .013, x + .987, y + .987, -.04, 0, '#cbd2b9', `${x},${y}`);
+      m.box(x + .013, y + .013, x + .987, y + .987, -.04, 0, (x + y) % 2 ? '#ede0ca' : '#f2e6d2', `${x},${y}`, 'ceramic', .02);
     }
-    this.shape(target, 0, .021, '#e9dbb9');
+    this.shape(target, 0, .021, '#e6cfa6', 1, 'ceramic');
     for (const [[x, y], [nx, ny]] of boundary(target)) {
       const start = new THREE.Vector3(x, .035, y);
       const end = new THREE.Vector3(nx, .035, ny);
       const mesh = this.mini.mesh(new THREE.CylinderGeometry(.016, .016, start.distanceTo(end), 5),
-        new THREE.MeshBasicMaterial({ color: '#806c48' }), (x + nx) / 2, (y + ny) / 2, .035);
+        new THREE.MeshBasicMaterial({ color: '#9a7046' }), (x + nx) / 2, (y + ny) / 2, .035);
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.sub(start).normalize());
       mesh.castShadow = false;
     }
@@ -177,15 +185,16 @@ export class TangramScene {
       if (!unchanged && canPlace(game, selected, draft)) {
         this.shape(footprint(pieces[selected], draft), .027, .174, colors[selected], .52);
       }
-      this.mini.box(draft.x + .35, draft.y + .35, draft.x + .65, draft.y + .65, .18, .193,
-        canPlace(game, selected, draft) ? '#e6c17a' : '#aa5351');
+      const fits = canPlace(game, selected, draft);
+      m.box(draft.x + .35, draft.y + .35, draft.x + .65, draft.y + .65, .18, .193,
+        fits ? '#e0b562' : '#b9504c', undefined, fits ? 'metal' : 'ceramic', .02);
     }
     for (let x = 0; x < width; x++) {
-      this.mini.box(x + .18, height + .04, x + .82, height + .53, -.14, .015, '#7d806f');
+      m.box(x + .18, height + .04, x + .82, height + .53, -.18, .015, '#8a5c38', undefined, 'wood', .05);
       this.mini.label(String.fromCharCode(65 + x), x + .5, height + .28, .025);
     }
     for (let y = 0; y < height; y++) {
-      this.mini.box(-.53, y + .18, -.04, y + .82, -.14, .015, '#7d806f');
+      m.box(-.53, y + .18, -.04, y + .82, -.18, .015, '#8a5c38', undefined, 'wood', .05);
       this.mini.label(String(y + 1), -.28, y + .5, .025);
     }
     this.mini.render();

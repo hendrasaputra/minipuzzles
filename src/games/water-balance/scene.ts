@@ -35,7 +35,7 @@ export class BalanceScene {
   };
 
   constructor(host: HTMLElement, onJug: (jug: number) => void) {
-    this.mini = new MiniScene(host, () => { this.press = undefined; });
+    this.mini = new MiniScene(host, () => { this.press = undefined; }, { look: 'ceramic' });
     this.mini.effects.add(this.splash.object);
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
     const canvas = this.mini.canvas;
@@ -72,22 +72,33 @@ export class BalanceScene {
     this.water = [];
     this.surfaceVertices = [];
     this.drops = [];
-    this.mini.box(-.83, -.9, spacing * 2 + .83, .9, -.28, -.06, '#a89377');
-    this.mini.box(-.8, -.86, spacing * 2 + .8, .86, -.06, 0, '#dbc7aa');
+    const m = this.mini;
+    // The icon shelf: an ivory ceramic slab on honey wood feet.
+    m.box(-.83, -.9, spacing * 2 + .83, 1.04, -.26, 0, '#f4e8d4', undefined, 'ceramic', .14);
+    for (const [fx, fy] of [[-.62, -.68], [spacing * 2 + .32, -.68], [-.62, .5], [spacing * 2 + .32, .5]]) {
+      m.box(fx, fy, fx + .3, fy + .3, -.62, -.24, '#cf9a62', undefined, 'wood', .09);
+    }
     for (const i of jugs) {
       const x = spacing * i;
       const height = level.capacities[i] * literHeight;
-      const color = i === source ? '#446a78' : i === destination ? '#7b977b' : '#b3b0a2';
-      const base = this.mini.mesh(new THREE.CylinderGeometry(.59, .62, floor, 24),
-        new THREE.MeshLambertMaterial({ color }), x, 0, floor / 2, String(i));
-      const glass = this.mini.mesh(new THREE.CylinderGeometry(radius, radius, height, 32, 1, true),
-        new THREE.MeshLambertMaterial({ color: '#99c6cf', transparent: true, opacity: .21,
+      const color = i === source ? '#5f86a8' : i === destination ? '#93a97e' : '#e6d8c0';
+      const base = m.mesh(new THREE.CylinderGeometry(.57, .62, floor, 40),
+        m.material(color), x, 0, floor / 2, String(i));
+      m.contact(x - .58, -.58, x + .58, .58, 0, .14, .26);
+      const glass = m.mesh(new THREE.CylinderGeometry(radius, radius, height, 40, 1, true),
+        new THREE.MeshStandardMaterial({ color: '#c6dde6', transparent: true, opacity: .26, roughness: .06,
           side: THREE.DoubleSide, depthWrite: false }), x, 0, floor + height / 2, String(i));
       glass.castShadow = false;
       glass.receiveShadow = false;
-      this.shells[i] = [base, glass].map(mesh => ({ mesh, height: mesh.position.y }));
-      this.water[i] = this.mini.mesh(new THREE.CylinderGeometry(waterRadius, waterRadius, 1, 32),
-        new THREE.MeshPhongMaterial({ color: '#5da9c6', shininess: 35, specular: '#c3f1f0' }),
+      // A glass handle on the side, like the icon's jugs; it tilts with the jug.
+      const grip = Math.min(.22, height * .32);
+      const handleGeometry = new THREE.TorusGeometry(grip, .055, 12, 32, Math.PI).rotateZ(-Math.PI / 2).translate(radius, 0, 0);
+      const handle = m.mesh(handleGeometry, new THREE.MeshStandardMaterial({ color: '#94bccf', transparent: true, opacity: .85, roughness: .08 }),
+        x, 0, floor + height / 2, String(i));
+      handle.castShadow = false;
+      this.shells[i] = [base, glass, handle].map(mesh => ({ mesh, height: mesh.position.y }));
+      this.water[i] = m.mesh(new THREE.CylinderGeometry(waterRadius, waterRadius, 1, 40),
+        new THREE.MeshStandardMaterial({ color: '#6fb1cf', roughness: .1, transparent: true, opacity: .9 }),
         x, 0, floor, String(i));
       this.water[i].castShadow = false;
       this.water[i].receiveShadow = false;
@@ -98,17 +109,19 @@ export class BalanceScene {
       }
       this.fill(i, current[i]);
 
-      const ring = (levelHeight: number, ringColor: string, width: number) => {
-        const geometry = new THREE.TorusGeometry(radius + .01, width, 8, 40);
+      const ring = (levelHeight: number, ringColor: string, width: number, finish: 'ceramic' | 'metal') => {
+        const geometry = new THREE.TorusGeometry(radius + .01, width, 12, 48);
         geometry.rotateX(Math.PI / 2);
-        const rim = this.mini.mesh(geometry, new THREE.MeshLambertMaterial({ color: ringColor }),
+        const rim = m.mesh(geometry, m.material(ringColor, finish),
           x, 0, floor + levelHeight, String(i));
         rim.castShadow = false;
         this.shells[i].push({ mesh: rim, height: rim.position.y });
       };
-      ring(height, color, .025);
-      ring(level.goal[i] * literHeight, '#b38332', .023);
-      this.mini.label(names[i], x, .7, .015);
+      ring(height, color === '#e6d8c0' ? '#d9c8ac' : color, .028, 'ceramic');
+      ring(level.goal[i] * literHeight, '#d9a441', .026, 'metal');
+      // A small honey-wood plaque keeps the jug's letter readable on the ivory shelf.
+      m.box(x - .28, .44, x + .28, .96, -.02, .012, '#b98552', undefined, 'wood', .06);
+      m.label(names[i], x, .7, .02);
     }
     const top = Math.max(...level.capacities) * literHeight + .7;
     for (let i = 0; i < 12; i++) {

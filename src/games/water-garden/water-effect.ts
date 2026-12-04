@@ -16,7 +16,7 @@ export function waterDistances(segments: readonly Segment[], source: Cell): Map<
 }
 
 export const arrivalTime = (distance: number) => Math.min(.48, distance * .055);
-const waterColor = new THREE.Color('#65c4d1');
+const waterColor = new THREE.Color('#68b0d2');
 const pulseColor = new THREE.Color('#d7fffb');
 export function waterPoint(segment:Segment,progress:number){
   const t=((progress%1)+1)%1,dx=segment.to.x-segment.from.x,dy=segment.to.y-segment.from.y;
@@ -34,7 +34,7 @@ export class WaterEffect {
     const distances = waterDistances(valid, source);
     for(const segment of valid){
       const dx=segment.to.x-segment.from.x,dy=segment.to.y-segment.from.y,length=Math.hypot(dx,dy);
-      const material=new THREE.MeshBasicMaterial({color:'#65c4d1',transparent:true,opacity:.82,depthWrite:false});
+      const material=new THREE.MeshBasicMaterial({color:'#68b0d2',transparent:true,opacity:.82,depthWrite:false});
       this.make(new THREE.BoxGeometry(length,.028,.19),material,(segment.from.x+segment.to.x)/2+.5,(segment.from.y+segment.to.y)/2+.5,.19,-Math.atan2(dy,dx));
       this.surfaces.push({material,arrival:arrivalTime(distances.get(key(segment.to)) ?? 0)});
     }

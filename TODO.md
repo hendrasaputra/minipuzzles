@@ -330,4 +330,5 @@ A tile maze in the style of the 1990 Windows game Chip's Challenge. It uses the 
 - [x] Pilot in Garden Keys (joined mossy hedge runs, sand path, brass keys, wood crates) and Crystal Light (round brass mirrors, faceted glowing crystals, sage pedestals). Comparison: `docs/art/reviews/2026-12-04-board-look-pilot/comparison.png`.
 - [ ] Owner review on a real phone, including frame rate. Desktop frames were under 1 ms; phones are unmeasured.
 - [ ] Known flaw: small notches where crossing hedge runs meet, visible only when zoomed far in.
-- [ ] If approved, roll out to the other 20 games.
+- [x] Rolled out to all 22 games (Petals ported by hand to its own renderer). Review sheets: `docs/art/reviews/2026-12-04-board-look-pilot/rollout-{a,b,c,d}.jpg`. 567 tests and the build pass; all 22 pages load without errors or sideways scroll at 390 px.
+- [ ] Moving pieces (train, robot, marble, cars while sliding) have no contact shadow, because `contact()` decals are fixed. Add a movable version if it matters.

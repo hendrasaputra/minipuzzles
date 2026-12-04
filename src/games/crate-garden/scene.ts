@@ -1,8 +1,9 @@
-import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial } from 'three';
+import { Color, CylinderGeometry, Group, Mesh } from 'three';
 import type { Direction, Game } from './engine';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox, type Finish } from '../../shared/ceramic-look';
 import { loadProp } from '../../shared/polyfork-prop';
 import sackUrl from './grain-sack.glb?url';
 
@@ -46,13 +47,14 @@ export class CrateScene {
   private multi=false;
   private press:{id:number;client:Point}|null=null;
   constructor(host:HTMLElement,private onDirection:(direction:Direction)=>void){
-    this.mini=new MiniScene(host,this.clearInput);
+    this.mini=new MiniScene(host,this.clearInput,{look:'ceramic'});
     this.mini.effects.add(this.burst.object, this.sackStand);
     const burlap = new Color('#c5a674');
     void loadProp(sackUrl, color => color.lerp(burlap, .3)).then(sack => {
       sack.scale.setScalar(.52);
       sack.rotation.y = -.2;
-      const stand = new Mesh(new BoxGeometry(.55, .13, .52), new MeshLambertMaterial({ color: '#b89570' }));
+      const stand = new Mesh(roundedBox(.55, .13, .52, .05), this.mini.material('#cf9a62', 'wood'));
+      stand.castShadow = stand.receiveShadow = true;
       stand.position.set(-.045, -.065, 0);
       this.sackStand.add(stand, sack);
       this.mini.repaint();
@@ -111,8 +113,8 @@ export class CrateScene {
     const dx=Math.floor(tile.x)-player.x,dy=Math.floor(tile.y)-player.y;
     if(Math.abs(dx)+Math.abs(dy)===1)this.onDirection(dx===1?'e':dx===-1?'w':dy===1?'s':'n');
   };
-  private box(x:number,y:number,w:number,h:number,bottom:number,top:number,color:string,owner?:string){
-    return this.mini.box(x,y,x+w,y+h,bottom,top,color,owner);
+  private box(x:number,y:number,w:number,h:number,bottom:number,top:number,color:string,owner?:string,finish:Finish='ceramic',radius=.07){
+    return this.mini.box(x,y,x+w,y+h,bottom,top,color,owner,finish,radius);
   }
   private animate = (seconds: number) => {
     const move = this.moving;
@@ -150,55 +152,61 @@ export class CrateScene {
   private draw(){
     const game=this.game;if(!game)return;
     const {width,height,walls,goals}=game.level,has=(cells:Point[],x:number,y:number)=>cells.some(c=>c.x===x&&c.y===y);
-    this.sackStand.position.set(width + .28, -.22, height - .62);
+    // The sack rests on a little wooden step off the tray's near corner.
+    this.sackStand.position.set(width + .62, -.11, height - .62);
     this.mini.clear();
     this.parts = [];
     this.crateParts = [];
-    this.box(-.16,-.16,width+.32,height+.32,-.45,-.09,'#b89570');
+    const m=this.mini;
+    // The icon tray: honey wood slab under an ivory ceramic rim; the floor is cream ceramic.
+    this.box(-.3,-.3,width+.6,height+.6,-.6,-.24,'#cf9a62',undefined,'wood',.14);
+    this.box(width+.2,height-1,.75,.76,-.6,-.24,'#cf9a62',undefined,'wood',.12);
+    this.box(-.22,-.22,width+.44,height+.44,-.26,-.03,'#f4e8d4',undefined,'ceramic',.12);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const goal=has(goals,x,y),filled=has(game.crates,x,y),owner=`tile:${x},${y}`;
-      this.box(x+.025,y+.025,.95,.95,-.09,0,goal?'#c0cda0':(x+y)%2?'#eee6d6':'#faf2df',owner);
-      if(goal){
-        this.box(x+.17,y+.17,.66,.66,.005,.025,filled?'#97b76a':'#a8b884',owner);
-        for(const [u,v] of [[.3,.3],[.6,.3],[.3,.6],[.6,.6]])this.box(x+u,y+v,.12,.12,.03,.075,'#dfe6bc',owner);
-      }
+      this.box(x+.02,y+.02,.96,.96,-.09,0,goal?'#f8efe2':(x+y)%2?'#efe2cc':'#f5ead8',owner,'ceramic',.04);
+      // Goals are blush wells, like the icon; they turn sage once a crate fills them.
+      if(goal)m.mesh(new CylinderGeometry(.31,.31,.024,40),m.material(filled?'#97b76a':'#e39a8f','matte'),x+.5,y+.5,.008,owner);
       if(has(walls,x,y)){
-        this.box(x+.035,y+.035,.93,.93,0,.48,'#c5bdac',owner);
-        this.box(x+.065,y+.065,.87,.87,.47,.62,'#a0b68a',owner);
-        this.box(x+.16,y+.16,.68,.68,.61,.74,'#b7c69b',owner);
+        this.box(x+.03,y+.03,.94,.94,-.05,.62,'#a1ad87',owner,'ceramic',.14);
+        m.contact(x+.03,y+.03,x+.97,y+.97,0,.14,.22);
       }
     }
     for(const crate of game.crates){
-      const {x,y}=crate,owner=`tile:${x},${y}`,onGoal=has(goals,x,y),wood=onGoal?'#9bae73':'#c79c62',trim=onGoal?'#cad69e':'#e3bd7b';
-      const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string) => {
-        const mesh = this.box(px, py, w, h, low, high, color, owner);
+      const {x,y}=crate,owner=`tile:${x},${y}`,onGoal=has(goals,x,y),wood=onGoal?'#9bae73':'#cf9a62',trim=onGoal?'#cad69e':'#e2b277';
+      const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string, finish: Finish = 'wood', radius = .02) => {
+        const mesh = this.box(px, py, w, h, low, high, color, owner, finish, radius);
         if (mesh && this.moving?.crate === crate) this.crateParts.push({ mesh, ...mesh.position });
       };
-      part(x+.1,y+.1,.8,.8,.02,.7,wood);
-      part(x+.09,y+.09,.82,.82,.69,.78,trim);
+      if(this.moving?.crate!==crate)m.contact(x+.1,y+.1,x+.9,y+.9,0,.14,.3);
+      part(x+.1,y+.1,.8,.8,.02,.7,wood,'wood',.07);
+      part(x+.09,y+.09,.82,.82,.69,.78,trim,'wood',.04);
       part(x+.2,y+.2,.6,.6,.78,.8,wood);
       // Raised slats give the lid a tactile seed-crate construction.
       part(x+.43,y+.17,.14,.66,.8,.85,trim);
       part(x+.17,y+.43,.66,.14,.8,.85,trim);
       for(const u of [.16,.72]){
-        part(x+u,y+.895,.1,.035,.08,.65,trim);
-        part(x+.895,y+u,.035,.1,.08,.65,trim);
+        part(x+u,y+.895,.1,.035,.08,.65,trim,'wood',.015);
+        part(x+.895,y+u,.035,.1,.08,.65,trim,'wood',.015);
       }
-      part(x+.22,y+.895,.56,.035,.27,.39,trim);
-      part(x+.895,y+.22,.035,.56,.33,.45,trim);
-      if(onGoal)part(x+.36,y+.36,.28,.28,.85,.96,'#e9dd9e');
+      part(x+.22,y+.895,.56,.035,.27,.39,trim,'wood',.015);
+      part(x+.895,y+.22,.035,.56,.33,.45,trim,'wood',.015);
+      // Brass corner studs.
+      for(const [u,v] of [[.11,.11],[.83,.11],[.11,.83],[.83,.83]])part(x+u,y+v,.06,.06,.71,.8,'#e0b562','metal',.03);
+      if(onGoal)part(x+.36,y+.36,.28,.28,.85,.96,'#e9dd9e','ceramic',.06);
     }
     const {x,y}=game.player,owner=`tile:${game.player.x},${game.player.y}`;
-    const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string) => {
-      const mesh = this.box(px, py, w, h, low, high, color, owner);
+    const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string, finish: Finish = 'ceramic', radius = .05) => {
+      const mesh = this.box(px, py, w, h, low, high, color, owner, finish, radius);
       if (mesh && this.moving) this.parts.push({ mesh, ...mesh.position });
     };
-    part(x+.25,y+.3,.19,.4,0,.15,'#705b54');part(x+.55,y+.3,.19,.4,0,.15,'#705b54');
-    part(x+.25,y+.28,.5,.44,.14,.6,'#ba8995');
-    part(x+.19,y+.24,.62,.52,.18,.3,'#9caec0');
-    part(x+.32,y+.32,.36,.36,.6,.91,'#efca9e');
-    part(x+.16,y+.16,.68,.68,.9,.98,'#d8bd79');
-    part(x+.29,y+.29,.42,.42,.98,1.15,'#e8d196');
+    m.contact(x+.22,y+.25,x+.78,y+.75,0,.1,.25);
+    part(x+.25,y+.3,.19,.4,0,.15,'#6e5442','wood',.04);part(x+.55,y+.3,.19,.4,0,.15,'#6e5442','wood',.04);
+    part(x+.25,y+.28,.5,.44,.14,.6,'#d98f8f','ceramic',.1);
+    part(x+.19,y+.24,.62,.52,.18,.3,'#8fa3bd','ceramic',.05);
+    part(x+.32,y+.32,.36,.36,.6,.91,'#f1cfa6','ceramic',.12);
+    part(x+.16,y+.16,.68,.68,.9,.98,'#e3c27f','wood',.04);
+    part(x+.29,y+.29,.42,.42,.98,1.15,'#ecd39a','wood',.08);
     this.mini.render();
   }
 }

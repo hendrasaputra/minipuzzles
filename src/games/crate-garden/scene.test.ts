@@ -36,6 +36,7 @@ vi.mock('../../shared/mini-scene',()=>({MiniScene:class{
     this.boxes.push({owner,color,mesh});
     return mesh;
   }
+  mesh(){return new THREE.Mesh();}material(){return new THREE.MeshBasicMaterial();}contact(){}glow(){}
   clear(){this.boxes=[];}render(){}repaint(){}
   cancelInput(){this.cancel();}
 }}));
@@ -79,7 +80,7 @@ it('keeps the loaded sack off the playable grid when switching levels', async ()
   expect(stand.parent).toBe(view.effects);
   expect(stand.position.x).toBeGreaterThan(game.level.width);
   scene.update(createGame({ ...game.level, width: 7, height: 7 }));
-  expect(stand.position.x).toBeCloseTo(7.28);
+  expect(stand.position.x).toBeCloseTo(7.62);
   expect(stand.position.z).toBeCloseTo(6.38);
 });
 describe('3D crate play input',()=>{

@@ -8,11 +8,14 @@ vi.mock('../../shared/mini-scene', () => ({
     canvas = { setAttribute() {}, addEventListener() {} };
     effects = new THREE.Group();
     box() {}
+    material() { return new THREE.MeshBasicMaterial(); }
+    contact() {}
+    glow() {}
     label() {}
     clear() {}
     render() {}
     repaint() {}
-    mesh(geometry: THREE.BoxGeometry, material: THREE.Material, x: number, z: number, y: number) {
+    mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, z: number, y: number) {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z);
       return mesh;

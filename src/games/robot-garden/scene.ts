@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MaterialMotion } from '../../shared/material-motion';
 import { MiniScene } from '../../shared/mini-scene';
+import { roundedBox, type Finish } from '../../shared/ceramic-look';
 import { PixelBurst } from '../../shared/pixel-burst';
 import type { Direction, Level, Position } from './engine';
 
@@ -33,7 +34,7 @@ export class RobotScene {
   };
 
   constructor(host: HTMLElement) {
-    this.mini = new MiniScene(host, () => {});
+    this.mini = new MiniScene(host, () => {}, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object);
     this.mini.canvas.setAttribute('aria-label', 'Robot garden board. Gold diamonds are seeds and the blue D tile is the dock. Use the arrow buttons to plan a route.');
     this.motion = new MaterialMotion(this.animate, () => this.mini.repaint());
@@ -56,41 +57,53 @@ export class RobotScene {
     this.mini.clear();
     this.robot = [];
     this.size = level.size;
-    this.mini.box(-.12, -.12, level.size + .12, level.size + .12, -.3, -.04, '#769071');
-    for (let cell = 0; cell < level.size ** 2; cell++) {
+    const m = this.mini, size = level.size;
+    // The icon tray: honey wood (wide enough for the compass tabs) under an ivory ceramic rim.
+    m.box(-.62, -.62, size + .62, size + .62, -.5, -.2, '#cf9a62', undefined, 'wood', .14);
+    m.box(-.2, -.2, size + .2, size + .2, -.22, -.04, '#f4e8d4', undefined, 'ceramic', .1);
+    for (let cell = 0; cell < size ** 2; cell++) {
       const { x, y } = this.point(cell);
       const dock = cell === level.dock;
-      this.mini.box(x - .47, y - .47, x + .47, y + .47, -.04, .018,
-        dock ? '#47788b' : (cell + Math.floor(cell / level.size)) % 2 ? '#ccd7b1' : '#d9e0bc');
-      if (dock) this.mini.label('D', x, y, .025);
+      // Sage garden tiles; the dock is dusty blue with a brass ring, like the icon.
+      m.box(x - .47, y - .47, x + .47, y + .47, -.08, .018,
+        dock ? '#557d9c' : (cell + Math.floor(cell / size)) % 2 ? '#a6b890' : '#b4c49d', undefined, 'ceramic', .06);
+      if (dock) {
+        m.label('D', x, y, .025);
+        const ring = m.mesh(new THREE.TorusGeometry(.36, .03, 10, 40), m.material('#e0b562', 'metal'), x, y, .022);
+        ring.rotation.x = Math.PI / 2;
+        ring.castShadow = false;
+      }
       if (level.rocks.includes(cell)) {
-        this.mini.box(x - .35, y - .28, x + .35, y + .28, .018, .33, '#938e83');
-        this.mini.box(x - .24, y - .21, x + .24, y + .21, .33, .41, '#ada89a');
+        // A rounded stone boulder.
+        m.box(x - .35, y - .3, x + .35, y + .3, .018, .36, '#a59c8d', undefined, 'matte', .16);
+        m.box(x - .22, y - .19, x + .2, y + .19, .3, .44, '#b8b0a2', undefined, 'matte', .1);
+        m.contact(x - .35, y - .3, x + .35, y + .3, .018, .12, .28);
       }
     }
     for (const [label, x, y] of [
       ['N', level.size / 2, -.27], ['E', level.size + .27, level.size / 2],
       ['S', level.size / 2, level.size + .27], ['W', -.27, level.size / 2],
     ] as const) {
-      this.mini.box(x - .22, y - .22, x + .22, y + .22, -.12, .012, '#617453');
+      m.box(x - .22, y - .22, x + .22, y + .22, -.2, .012, '#a9784a', undefined, 'wood', .08);
       this.mini.label(label, x, y, .018);
     }
     this.seeds = level.seeds.map(cell => {
       const { x, y } = this.point(cell);
-      return this.mini.mesh(new THREE.OctahedronGeometry(.19), new THREE.MeshLambertMaterial({ color: '#d99a3b' }), x, y, .22);
+      return m.mesh(new THREE.OctahedronGeometry(.19), m.material('#e3a845', 'gloss'), x, y, .22);
     });
     const { x, y } = this.point(position.cell);
-    const part = (w: number, d: number, h: number, dx: number, dy: number, z: number, color: string) => {
-      const mesh = this.mini.mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }), x + dx, y + dy, z);
+    // An ivory ceramic robot on sage treads, with a brass antenna and a glowing tip.
+    const part = (w: number, d: number, h: number, dx: number, dy: number, z: number, color: string, finish: Finish = 'ceramic', radius = .05) => {
+      const mesh = m.mesh(roundedBox(w, h, d, radius), m.material(color, finish), x + dx, y + dy, z);
       mesh.castShadow = false;
       this.robot.push({ mesh, x: dx, y: dy });
     };
-    part(.56, .4, .29, 0, 0, .25, '#667787');
-    for (const dx of [-.24, .24]) part(.18, .39, .15, dx, 0, .095, '#424e57');
-    part(.42, .34, .25, 0, 0, .49, '#e9c577');
-    for (const dx of [-.11, .11]) part(.065, .025, .08, dx, .173, .51, '#3b4956');
-    part(.045, .045, .14, 0, 0, .67, '#667787');
-    part(.11, .11, .075, 0, 0, .75, '#ce7966');
+    part(.56, .4, .29, 0, 0, .25, '#f3e7d2', 'ceramic', .08);
+    for (const dx of [-.24, .24]) part(.18, .39, .15, dx, 0, .095, '#7f9469', 'ceramic', .06);
+    part(.42, .34, .25, 0, 0, .49, '#f8eee0', 'ceramic', .08);
+    for (const dx of [-.11, .11]) part(.065, .025, .08, dx, .173, .51, '#3b3129', 'ceramic', .012);
+    part(.045, .045, .14, 0, 0, .67, '#e0b562', 'metal', .02);
+    part(.11, .11, .075, 0, 0, .75, '#ef8f74', 'glow', .05);
     this.place(position);
     this.mini.render();
   }

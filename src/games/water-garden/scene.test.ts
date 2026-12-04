@@ -20,6 +20,7 @@ vi.mock('../../shared/mini-scene',()=>({MiniScene:class{
   constructor(_host:HTMLElement,public cancel:()=>void){views.push(this);}
   box(x0:number,y0:number,x1:number,y1:number,z0:number,z1:number,color:string,owner?:string){this.boxes.push({x0,y0,x1,y1,z0,z1,color,owner});}
   mesh(geometry:THREE.BufferGeometry,material:THREE.MeshLambertMaterial,_x:number,_y:number,_z:number,owner?:string){const object=new THREE.Mesh(geometry,material);this.meshes.push({geometry,owner,color:`#${material.color.getHexString()}`,object});return object;}
+  material(){return new THREE.MeshBasicMaterial();}contact(){}glow(){}
   clear(){this.boxes=[];this.meshes=[];}render(){}repaint(){}cancelInput(){this.cancel();}
 }}));
 vi.mock('../../shared/material-motion',()=>({MaterialMotion:class{
@@ -76,19 +77,19 @@ describe('Water Garden channel picking',()=>{
     game.pipes[0].turn=1;scene.update(game,'pipe-1');expect(motions).toHaveLength(1);expect(motions[0].refresh).toHaveBeenCalledTimes(2);
     const wetFoam=view.meshes.find(mesh=>!mesh.owner&&mesh.geometry.type==='SphereGeometry')!.object,wetBefore=wetFoam.position.clone();
     motions[0].update(.6);expect(wetFoam.position.equals(wetBefore)).toBe(false);
-    expect(view.meshes.filter(mesh=>mesh.color==='#65c4d1'||mesh.geometry.type==='TorusGeometry').every(mesh=>mesh.owner===undefined)).toBe(true);
+    expect(view.meshes.filter(mesh=>mesh.color==='#68b0d2'||mesh.geometry.type==='TorusGeometry').every(mesh=>mesh.owner===undefined)).toBe(true);
   });
   it('carves channels from ports and changes water/flower appearance from actual flow',()=>{
     const {view,scene,game}=fixture();
     const caps=()=>view.boxes.filter(box=>box.owner==='pipe-1'&&box.z1===.28);
     expect(caps()).toHaveLength(6);
     expect(caps().some(box=>box.x0===2.36&&box.y0===2.055)).toBe(false);
-    expect(view.boxes.some(box=>box.owner==='pipe-1'&&box.color==='#72bfc6')).toBe(false);
-    expect(view.meshes.some(mesh=>mesh.owner==='flower:3,2'&&mesh.color==='#c8b1bb')).toBe(true);
+    expect(view.boxes.some(box=>box.owner==='pipe-1'&&box.color==='#7ab4cf')).toBe(false);
+    expect(view.meshes.some(mesh=>mesh.owner==='flower:3,2'&&mesh.color==='#cdb7b1')).toBe(true);
     game.pipes[0].turn=1;scene.update(game,'pipe-1');
     expect(caps().some(box=>box.x0===2.36&&box.y0===2.055)).toBe(true);
-    expect(view.boxes.filter(box=>box.owner==='pipe-1'&&box.color==='#72bfc6')).toHaveLength(3);
-    expect(view.meshes.some(mesh=>mesh.owner==='flower:3,2'&&mesh.color==='#e7a8bd')).toBe(true);
-    expect(view.meshes.some(mesh=>!mesh.owner&&mesh.color==='#65c4d1')).toBe(true);
+    expect(view.boxes.filter(box=>box.owner==='pipe-1'&&box.color==='#7ab4cf')).toHaveLength(3);
+    expect(view.meshes.some(mesh=>mesh.owner==='flower:3,2'&&mesh.color==='#ec8a7e')).toBe(true);
+    expect(view.meshes.some(mesh=>!mesh.owner&&mesh.color==='#68b0d2')).toBe(true);
   });
 });

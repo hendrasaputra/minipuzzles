@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roundedBox } from '../../shared/ceramic-look';
 import { MiniScene } from '../../shared/mini-scene';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
@@ -37,10 +38,10 @@ export class BridgeScene {
   private press?: { id: number; island: string; x: number; y: number };
 
   constructor(private readonly host: HTMLElement, private readonly onIsland: (island: number) => void) {
-    this.mini = new MiniScene(host, this.cancelInput);
+    this.mini = new MiniScene(host, this.cancelInput, { look: 'ceramic' });
     this.mini.effects.add(this.burst.object, this.docks);
-    const timber = new THREE.Color('#ac8056');
-    void loadProp(dockUrl, color => color.lerp(timber, .5)).then(template => {
+    const timber = new THREE.Color('#dcae78');
+    void loadProp(dockUrl, color => color.lerp(timber, .65)).then(template => {
       this.dockTemplate = template;
       this.drawDocks();
       this.mini.repaint();
@@ -230,8 +231,15 @@ export class BridgeScene {
     const right = Math.max(...islands.map(island => island.x)) + .95;
     const top = Math.min(...islands.map(island => island.y)) - .95;
     const bottom = Math.max(...islands.map(island => island.y)) + .95;
-    this.mini.box(left - .08, top - .08, right + .08, bottom + .08, -.28, -.09, '#194f73');
-    this.mini.box(left, top, right, bottom, -.09, -.018, '#256a95');
+    const m = this.mini;
+    // The icon tray: dusty-blue water inside a raised honey wood rim, on a wood slab.
+    m.box(left - .3, top - .3, right + .3, bottom + .3, -.5, -.09, '#c48d57', undefined, 'wood', .14);
+    m.box(left, top, right, bottom, -.09, -.018, '#5f8fb0', undefined, 'gloss', .02);
+    const lip = (x0: number, y0: number, x1: number, y1: number) => m.box(x0, y0, x1, y1, -.1, .1, '#d6a36a', undefined, 'wood', .06);
+    lip(left - .22, top - .22, right + .22, top + .01);
+    lip(left - .22, bottom - .01, right + .22, bottom + .22);
+    lip(left - .22, top - .01, left + .01, bottom + .01);
+    lip(right - .01, top - .01, right + .22, bottom + .01);
     const { geometry, material } = oceanSurface(right - left, bottom - top);
     this.ocean = material;
     const water = this.mini.mesh(geometry, material, (left + right) / 2, (top + bottom) / 2, .022);
@@ -250,29 +258,31 @@ export class BridgeScene {
       for (const lane of count === 2 ? [-.14, .14] : [0]) {
         if (index === extended && lane >= 0) {
           const length = far - near;
-          const mesh = this.mini.mesh(
-            new THREE.BoxGeometry(horizontal ? length : .18, .08, horizontal ? .18 : length),
-            new THREE.MeshLambertMaterial({ color: '#ac8056' }),
+          const mesh = m.mesh(
+            roundedBox(horizontal ? length : .18, .08, horizontal ? .18 : length, .03),
+            m.material('#c99460', 'wood'),
             horizontal ? (near + far) / 2 : from.x + lane,
             horizontal ? from.y + lane : (near + far) / 2, .2,
           );
           const reverse = selected === b;
           this.growth = { mesh, axis, start: reverse ? far : near, end: reverse ? near : far, edge: index };
         } else if (horizontal) {
-          this.mini.box(near, from.y + lane - .09, far, from.y + lane + .09, .16, .24, '#ac8056');
+          m.box(near, from.y + lane - .09, far, from.y + lane + .09, .16, .24, '#c99460', undefined, 'wood', .03);
         } else {
-          this.mini.box(from.x + lane - .09, near, from.x + lane + .09, far, .16, .24, '#ac8056');
+          m.box(from.x + lane - .09, near, from.x + lane + .09, far, .16, .24, '#c99460', undefined, 'wood', .03);
         }
       }
     });
 
     islands.forEach(({ x, y, goal }, i) => {
       const owner = String(i);
-      const color = i === selected ? '#d1a35b' : '#aab88d';
-      this.mini.mesh(new THREE.CylinderGeometry(.53, .62, .22, 12),
-        new THREE.MeshLambertMaterial({ color: '#c0ae89' }), x, y, .13, owner);
-      this.mini.mesh(new THREE.CylinderGeometry(.49, .54, .12, 12),
-        new THREE.MeshLambertMaterial({ color }), x, y, .29, owner);
+      // Soft ivory ceramic islands like the icon; the chosen one turns honey.
+      const color = i === selected ? '#e8b65e' : '#f3e6d1';
+      m.mesh(new THREE.CylinderGeometry(.56, .6, .22, 48), m.material('#efe0c8'), x, y, .13, owner);
+      const top = new THREE.SphereGeometry(.56, 48, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+      top.scale(1, .2, 1);
+      m.mesh(top, m.material(color), x, y, .24, owner);
+      m.contact(x - .6, y - .6, x + .6, y + .6, .02, .12, .25);
     });
     this.drawDocks();
     this.drawMarkers(game, selected, connected);
