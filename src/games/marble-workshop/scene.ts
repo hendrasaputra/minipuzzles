@@ -211,7 +211,7 @@ export class MarbleScene {
     this.marble = this.mini.mesh(geometry, new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .22,
     }), resting.x + .5, resting.y + .5, game.status === 'won' ? CUP_HEIGHT : ROLL_HEIGHT, marbleTarget);
-    this.marble.castShadow = false;
+    this.mini.shadowUnder(this.marble, .158, .3);
     this.particles = marbleParticles(this.mini, source);
     this.mini.render();
   }

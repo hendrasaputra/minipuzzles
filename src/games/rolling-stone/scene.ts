@@ -90,7 +90,8 @@ export class StoneScene {
       }
     }
     this.stone = m.mesh(roundedBox(.94, 1.94, .94, .14), m.material('#b9a1cf'), 0, 0, 0);
-    this.stone.castShadow = false;
+    // The soft shadow follows the stone's real footprint: square when standing, two tiles long when lying.
+    m.shadowUnder(this.stone, 0, .3);
     this.pose();
     this.mini.render();
   }

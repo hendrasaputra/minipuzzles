@@ -16,6 +16,7 @@ vi.mock('../../shared/mini-scene', () => ({
     box() {}
     material() { return new THREE.MeshBasicMaterial(); }
     contact() {}
+    shadowUnder() {}
     glow() {}
     clear() {}
     label() {}

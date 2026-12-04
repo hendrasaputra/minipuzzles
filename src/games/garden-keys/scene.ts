@@ -279,6 +279,8 @@ export class GardenScene {
         add(new THREE.SphereGeometry(.05, 5, 4), '#fff8e9', .5 + fx * .22 + fy * .08, .5 + fy * .22 - fx * .08, .34);
       }
     }
+    const foot = kind === 'player' ? .45 : kind === 'crate' ? .8 : .55;
+    if (meshes[0]) m.shadowUnder(meshes[0], 0, kind === 'firefly' || kind === 'dragonfly' ? .2 : .3);
     // Tween one-square steps; teleports and the first draw jump straight there.
     if (before && Math.abs(before.x - e.x) + Math.abs(before.y - e.y) === 1)
       this.pieces.push({ meshes: meshes.map(mesh => ({ mesh, base: mesh.position.clone() })), from: { x: before.x - e.x, y: before.y - e.y }, elapsed: 0 });

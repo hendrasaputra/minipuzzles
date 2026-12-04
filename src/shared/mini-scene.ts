@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { BoardGesture, type GestureAction } from './gestures';
 import { clampZoom, fitCamera } from './camera';
 import { appendTouchCameraHint } from './touch-camera-hint';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { ceramicMaterial, contactMaterial, glowMaterial, roundedBox, type Finish } from './ceramic-look';
+import { ceramicLighting, ceramicMaterial, contactGeometry, contactMaterial, resizeContact, glowMaterial, roundedBox, SUN_OFFSET, type Finish } from './ceramic-look';
 import './mini-scene.css';
 
 export interface Point { x:number;y:number }
@@ -51,6 +50,7 @@ export class MiniScene {
   private observer:ResizeObserver;
   private sun:THREE.DirectionalLight;
   private decals:THREE.Object3D[]=[];
+  private followers:{plane:THREE.Mesh;target:THREE.Object3D;z:number;opacity:number;last:string}[]=[];
   /** The shelf-icon look (see ceramic-look.ts): rounded satin materials, soft light and contact shadows. Opt-in per game. */
   readonly ceramic:boolean;
   get rotating(){return this.mode==='rotate';}
@@ -62,19 +62,16 @@ export class MiniScene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.ceramic?3:2));
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
-    if(this.ceramic){
-      this.renderer.toneMapping=THREE.NeutralToneMapping;this.renderer.toneMappingExposure=.98;
-      this.scene.environment=new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(),.04).texture;
-      this.scene.environmentIntensity=.3;host.classList.add('mini-ceramic');
-    }
     this.canvas=this.renderer.domElement;this.canvas.setAttribute('role','img');
     this.canvas.setAttribute('aria-label','3D puzzle board. Choose Rotate to look around; choose Play to interact.');
     this.canvas.style.touchAction='none';host.append(this.canvas);
-    this.scene.add(this.board,this.effects,this.ceramic?new THREE.HemisphereLight('#fff3e2','#c9a27a',.7):new THREE.AmbientLight('#fff7ec',2));
-    this.sun=new THREE.DirectionalLight(this.ceramic?'#ffeed8':'#fff7e8',this.ceramic?3.6:3);this.sun.position.set(-6,14,5);this.sun.castShadow=true;
-    this.sun.shadow.mapSize.set(this.ceramic?2048:1024,this.ceramic?2048:1024);this.sun.shadow.bias=-.001;
-    if(this.ceramic){this.sun.shadow.bias=-.0004;this.sun.shadow.normalBias=.02;}
-    this.scene.add(this.sun,this.sun.target);
+    this.scene.add(this.board,this.effects);
+    if(this.ceramic){this.sun=ceramicLighting(this.renderer,this.scene).sun;host.classList.add('mini-ceramic');}
+    else{
+      this.scene.add(new THREE.AmbientLight('#fff7ec',2));
+      this.sun=new THREE.DirectionalLight('#fff7e8',3);this.sun.castShadow=true;
+      this.sun.shadow.mapSize.set(1024,1024);this.sun.shadow.bias=-.001;this.scene.add(this.sun,this.sun.target);
+    }
     this.controls=document.createElement('div');this.controls.className='mini-camera';this.controls.setAttribute('role','group');this.controls.setAttribute('aria-label','Board camera');
     this.playButton=this.button('Play',()=>this.setMode('play'));
     this.rotateButton=this.button('Rotate',()=>this.setMode('rotate'));
@@ -96,7 +93,7 @@ export class MiniScene {
     for(const label of this.labels){label.geometry.dispose();const material=label.material as THREE.MeshBasicMaterial;material.map?.dispose();material.dispose();}
     for(const shape of this.shapes){if(!shape.geometry.userData.shared)shape.geometry.dispose();const materials=Array.isArray(shape.material)?shape.material:[shape.material];materials.forEach(material=>{if(!material.userData.shared)material.dispose();});}
     for(const decal of this.decals){decal.removeFromParent();if(decal instanceof THREE.Mesh){decal.geometry.dispose();(decal.material as THREE.Material).dispose();}else if(decal instanceof THREE.Sprite)decal.material.dispose();}
-    this.shapes=[];this.labels=[];this.decals=[];this.board.clear();
+    this.shapes=[];this.labels=[];this.decals=[];this.followers=[];this.board.clear();
   }
   /** A material for custom meshes: the ceramic finish when this board uses that look, otherwise the classic matte one. */
   material(color:string,finish:Finish='ceramic'):THREE.Material{
@@ -116,12 +113,41 @@ export class MiniScene {
     if(owner===undefined)mesh.raycast=()=>{};
     this.board.add(mesh);this.shapes.push(mesh);return mesh;
   }
-  /** Soft darkening around a raised footprint, so shapes sit on the board. Ceramic look only. */
+  private contactPlane(w:number,d:number,margin:number,opacity:number){
+    const mesh=new THREE.Mesh(contactGeometry(w,d,margin),contactMaterial(opacity));
+    mesh.rotation.x=-Math.PI/2;mesh.raycast=()=>{};mesh.renderOrder=1;
+    this.effects.add(mesh);this.decals.push(mesh); // In effects, so the soft edge does not count toward the camera fit.
+    return mesh;
+  }
+  /** Soft darkening around a raised footprint, so shapes sit on the board. `spread` is the width of the soft edge. Ceramic look only. */
   contact(x0:number,y0:number,x1:number,y1:number,z=0,spread=.22,opacity=.28){
     if(!this.ceramic)return;
-    const w=x1-x0+spread*2,d=y1-y0+spread*2,mesh=new THREE.Mesh(new THREE.PlaneGeometry(w/.5625,d/.5625),contactMaterial(opacity));
-    mesh.rotation.x=-Math.PI/2;mesh.position.set((x0+x1)/2,z+.004,(y0+y1)/2);mesh.raycast=()=>{};mesh.renderOrder=1;
-    this.effects.add(mesh);this.decals.push(mesh); // In effects, so the soft edge does not count toward the camera fit.
+    this.contactPlane(x1-x0,y1-y0,spread,opacity).position.set((x0+x1)/2,z+.004,(y0+y1)/2);
+  }
+  /**
+   * A soft shadow at ground height `z` under a moving piece (train, robot, marble, rolling stone). Every frame it takes
+   * the piece's real footprint, so a block lying down gets a long shadow, and it fades as the piece lifts. Ceramic look only.
+   */
+  shadowUnder(target:THREE.Object3D,z=0,opacity=.3){
+    if(!this.ceramic)return;
+    const plane=this.contactPlane(1,1,.18,opacity);
+    this.followers.push({plane,target,z,opacity,last:''});this.follow();
+  }
+  private followBox=new THREE.Box3();
+  /** Updates moving pieces' soft shadows. Returns true when a piece moved, so the sun's shadows need redrawing too. */
+  private follow(){
+    let moved=false;
+    for(const f of this.followers){
+      const box=this.followBox.setFromObject(f.target);
+      if(box.isEmpty()||!f.target.visible||!f.target.parent){f.plane.visible=false;continue;}
+      const key=[box.min.x,box.min.y,box.min.z,box.max.x,box.max.y,box.max.z].map(n=>n.toFixed(3)).join();
+      if(key!==f.last){moved=true;f.last=key;}
+      resizeContact(f.plane.geometry,box.max.x-box.min.x,box.max.z-box.min.z,.18);
+      f.plane.position.set((box.min.x+box.max.x)/2,f.z+.004,(box.min.z+box.max.z)/2);
+      f.plane.visible=true;
+      (f.plane.material as THREE.MeshBasicMaterial).opacity=f.opacity*Math.max(0,1-Math.max(0,box.min.y-f.z)*1.5);
+    }
+    return moved;
   }
   /** A soft additive glow around a light source. Ceramic look only. */
   glow(x:number,y:number,z:number,size:number,color:string,opacity=.5){
@@ -138,15 +164,17 @@ export class MiniScene {
   }
   render(){
     this.bounds.setFromObject(this.board);if(this.bounds.isEmpty())return;this.bounds.getCenter(this.center);
-    this.sun.target.position.copy(this.center);this.sun.position.copy(this.center).add(new THREE.Vector3(-6,14,5));
+    this.sun.target.position.copy(this.center);this.sun.position.copy(this.center).add(this.ceramic?SUN_OFFSET:new THREE.Vector3(-6,14,5));
     const extent=Math.max(this.bounds.max.x-this.bounds.min.x,this.bounds.max.z-this.bounds.min.z)+2;
     Object.assign(this.sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:50});this.sun.shadow.camera.updateProjectionMatrix();this.resize();
   }
   private resize(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h||this.bounds.isEmpty())return;
-    this.renderer.setSize(w,h);fitCamera(this.camera,this.bounds,this.center,this.yaw,this.zoom,new THREE.Vector3(),w/h,this.tilt);const scale=labelScale(h/(this.camera.top-this.camera.bottom),this.tilt);for(const label of this.labels)label.scale.set(scale,scale,1);this.placeFinger();this.renderer.render(this.scene,this.camera);this.host.dispatchEvent?.(new Event('camerachange'));
+    this.renderer.setSize(w,h);fitCamera(this.camera,this.bounds,this.center,this.yaw,this.zoom,new THREE.Vector3(),w/h,this.tilt);const scale=labelScale(h/(this.camera.top-this.camera.bottom),this.tilt);for(const label of this.labels)label.scale.set(scale,scale,1);this.placeFinger();this.follow();this.renderer.render(this.scene,this.camera);this.host.dispatchEvent?.(new Event('camerachange'));
   }
   repaint(){
-    const autoUpdate=this.renderer.shadowMap.autoUpdate;this.renderer.shadowMap.autoUpdate=false;
+    // Sun shadows are redrawn only on frames where a piece moved; decorative loops (water, fire) reuse them.
+    const moved=this.follow();
+    const autoUpdate=this.renderer.shadowMap.autoUpdate;this.renderer.shadowMap.autoUpdate=moved;
     this.renderer.render(this.scene,this.camera);this.renderer.shadowMap.autoUpdate=autoUpdate;
   }
   private finger?:HTMLElement;private fingerAt?:[number,number,number];

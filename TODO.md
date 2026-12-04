@@ -331,4 +331,6 @@ A tile maze in the style of the 1990 Windows game Chip's Challenge. It uses the 
 - [ ] Owner review on a real phone, including frame rate. Desktop frames were under 1 ms; phones are unmeasured.
 - [ ] Known flaw: small notches where crossing hedge runs meet, visible only when zoomed far in.
 - [x] Rolled out to all 22 games (Petals ported by hand to its own renderer). Review sheets: `docs/art/reviews/2026-12-04-board-look-pilot/rollout-{a,b,c,d}.jpg`. 567 tests and the build pass; all 22 pages load without errors or sideways scroll at 390 px.
-- [ ] Moving pieces (train, robot, marble, cars while sliding) have no contact shadow, because `contact()` decals are fixed. Add a movable version if it matters.
+- [x] Moving pieces get soft shadows that follow them (`MiniScene.shadowUnder`) in 9 games.
+- [x] Fixed: contact shadows were invisible (black alpha texture). Their soft edge is now a fixed width (9-slice), so long walls no longer throw a haze.
+- [x] One shared light rig (`ceramicLighting`) for all boards, Petals included: warm lower sun, blurred VSM shadows, cool sky and warm ground bounce.

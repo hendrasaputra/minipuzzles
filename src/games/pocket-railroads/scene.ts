@@ -168,10 +168,10 @@ export class RailScene {
     // A toy engine in the station's colour: ivory roof and wheels, brass chimney and hubs, a glowing lamp.
     const part = (geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number, finish: Finish = 'ceramic') => {
       const mesh = this.mini.mesh(geometry, this.mini.material(color, finish), game.level.yard.x, game.level.yard.y, y, 'send');
-      mesh.castShadow = false;
       this.train.push({ mesh, x, z });
+      return mesh;
     };
-    part(roundedBox(.69, .16, .34, .05), '#55504a', 0, .19, 0);
+    this.mini.shadowUnder(part(roundedBox(.69, .16, .34, .05), '#55504a', 0, .19, 0), .05, .3);
     part(roundedBox(.28, .28, .32, .06), station.color, -.15, .37, 0);
     part(roundedBox(.34, .07, .38, .03), '#f6ecdc', -.15, .54, 0);
     part(new THREE.CylinderGeometry(.135, .135, .29, 18).rotateZ(Math.PI / 2), station.color, .15, .33, 0);

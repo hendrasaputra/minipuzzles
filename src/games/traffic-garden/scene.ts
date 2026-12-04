@@ -79,14 +79,14 @@ export class TrafficScene {
       if (mesh && slide) slide.parts.push({ mesh, position: mesh.position[axis], scale: mesh.scale[axis], wheel });
     };
     const box = (u0:number,v0:number,u1:number,v1:number,z0:number,z1:number,color:string,finish:Finish='ceramic',radius=.07) => {
-      add(this.box(car.x+(car.axis==='h'?u0:v0),car.y+(car.axis==='h'?v0:u0),
-        car.x+(car.axis==='h'?u1:v1),car.y+(car.axis==='h'?v1:u1),z0,z1,color,car.id,finish,radius));
+      const mesh=this.box(car.x+(car.axis==='h'?u0:v0),car.y+(car.axis==='h'?v0:u0),
+        car.x+(car.axis==='h'?u1:v1),car.y+(car.axis==='h'?v1:u1),z0,z1,color,car.id,finish,radius);
+      add(mesh);return mesh;
     };
     // Wooden toy cars like the icon: rounded painted body, cream windows, walnut wheels with brass hubs.
-    const [x1,y1]=car.axis==='h'?[car.x+car.length,car.y+1]:[car.x+1,car.y+car.length];
-    this.mini.contact(car.x+.1,car.y+.1,x1-.1,y1-.1,0,.12,.3);
     box(.12,.1,car.length-.12,.9,.07,.19,'#6e5442','wood',.04);
-    box(.1,.08,car.length-.1,.92,.16,.48,car.color,'ceramic',.13);
+    const body=box(.1,.08,car.length-.1,.92,.16,.48,car.color,'ceramic',.13);
+    if(body)this.mini.shadowUnder(body,0,.3);
     for (const u of [.36, car.length - .36]) for (const v of [.06, .94]) {
       const wheel = new THREE.CylinderGeometry(.115, .115, .12, 20), hub = new THREE.CylinderGeometry(.045, .045, .14, 12);
       for (const g of [wheel, hub]) if (car.axis === 'h') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);

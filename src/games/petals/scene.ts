@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { clueNeighbors, type Game } from './engine';
 import { BoardGesture, type GestureAction, type TileHit } from '../../shared/gestures';
 import { clampZoom, defaultYaw, dragPan, fitCamera } from '../../shared/camera';
 import { MaterialMotion } from '../../shared/material-motion';
 import { PixelBurst } from '../../shared/pixel-burst';
 import { appendTouchCameraHint } from '../../shared/touch-camera-hint';
-import { ceramicMaterial, roundedBox, type Finish } from '../../shared/ceramic-look';
+import { ceramicLighting, ceramicMaterial, roundedBox, SUN_OFFSET, type Finish } from '../../shared/ceramic-look';
 import '../../shared/mini-scene.css';
 
 const colors = ['#596fa2', '#558976', '#bc657a', '#8573ae', '#b07845', '#4e919c', '#7c7182', '#514454'];
@@ -74,27 +73,21 @@ export class BoardScene {
   private lastEffectTime?: number;
   private lost = false;
   private exploded = false;
-  private sun = new THREE.DirectionalLight('#ffeed8', 3.6);
+  private sun: THREE.DirectionalLight;
 
   constructor(private host: HTMLElement, private action: (floor:number,index:number,flag:boolean,doubleTap?:boolean)=>void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     // Same ceramic renderer and light as MiniScene's look: 'ceramic'.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = .98;
     this.renderer.setClearColor(0xfaf8f5, 0);
-    this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), .04).texture;
-    this.scene.environmentIntensity = .3;
+    this.sun = ceramicLighting(this.renderer, this.scene).sun;
     host.classList.add('mini-ceramic');
     host.append(this.renderer.domElement);
     appendTouchCameraHint(host);
-    this.scene.add(new THREE.HemisphereLight('#fff3e2', '#c9a27a', .7));
-    this.sun.position.set(-6, 12, 5); this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .02;
+    this.sun.position.copy(SUN_OFFSET);
     this.ripple.visible = false;
-    this.scene.add(this.sun, this.board, this.burst.object, this.chips.object, this.ripple);
+    this.scene.add(this.board, this.burst.object, this.chips.object, this.ripple);
     this.motion = new MaterialMotion(this.animateEffect, () => {
       const shadows = this.renderer.shadowMap.autoUpdate;
       this.renderer.shadowMap.autoUpdate = false;

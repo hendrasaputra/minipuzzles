@@ -37,6 +37,8 @@ export class StackScene {
   private moving?: {
     mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3;
     elapsed: number; previous?: number; landed: boolean; sorted: boolean;
+    /** The landing stack's top letter, hidden until the block arrives. */
+    mark?: THREE.Object3D;
   };
 
   constructor(host: HTMLElement, onStack: (index: number) => void) {
@@ -83,6 +85,7 @@ export class StackScene {
     if (time === 0) {
       moving.mesh.position.copy(moving.to);
       moving.mesh.scale.y = 1;
+      if (moving.mark) moving.mark.visible = true;
       this.dust.clear();
       this.moving = undefined;
       this.motion.stop();
@@ -100,6 +103,7 @@ export class StackScene {
     const bottom = moving.to.y - (blockHeight - .023) / 2;
     if (!moving.landed) {
       moving.landed = true;
+      if (moving.mark) moving.mark.visible = true;
       this.dust.start(moving.to.x, bottom, moving.to.z, moving.sorted ? 'spark' : 'dust', 5, moving.sorted ? 8 : 5);
     }
     const settle = Math.min(1, landedTime / settleTime);
@@ -139,7 +143,8 @@ export class StackScene {
         if (move?.to === index && i === stack.length - 1) {
           const mesh = m.mesh(roundedBox(.79, blockHeight - .023, .79, .08),
             m.material(paint), x, y, low + (blockHeight - .023) / 2, owner);
-          mesh.castShadow = false;
+          // The soft shadow rests on the block (or stand) it lands on.
+          m.shadowUnder(mesh, low, .25);
           const [fromX, fromY] = point(move.from);
           const fromHeight = .08 + blockHeight * game.stacks[move.from].length + (blockHeight - .023) / 2;
           this.moving = {
@@ -150,7 +155,8 @@ export class StackScene {
           m.box(x - .395, y - .395, x + .395, y + .395, low, low + blockHeight - .023, paint, owner, 'ceramic', .08);
         }
       });
-      if (stack.length) this.mini.label(palette[stack.at(-1)!].mark, x, y, .067 + blockHeight * stack.length);
+      const mark = stack.length ? this.mini.label(palette[stack.at(-1)!].mark, x, y, .067 + blockHeight * stack.length) : undefined;
+      if (mark && this.moving && move?.to === index) { mark.visible = false; this.moving.mark = mark; }
     });
     this.mini.render();
     if (this.moving) this.motion.refresh();

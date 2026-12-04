@@ -177,9 +177,10 @@ export class CrateScene {
       const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string, finish: Finish = 'wood', radius = .02) => {
         const mesh = this.box(px, py, w, h, low, high, color, owner, finish, radius);
         if (mesh && this.moving?.crate === crate) this.crateParts.push({ mesh, ...mesh.position });
+        return mesh;
       };
-      if(this.moving?.crate!==crate)m.contact(x+.1,y+.1,x+.9,y+.9,0,.14,.3);
-      part(x+.1,y+.1,.8,.8,.02,.7,wood,'wood',.07);
+      const body=part(x+.1,y+.1,.8,.8,.02,.7,wood,'wood',.07);
+      if(body)m.shadowUnder(body,0,.3);
       part(x+.09,y+.09,.82,.82,.69,.78,trim,'wood',.04);
       part(x+.2,y+.2,.6,.6,.78,.8,wood);
       // Raised slats give the lid a tactile seed-crate construction.
@@ -199,10 +200,11 @@ export class CrateScene {
     const part = (px: number, py: number, w: number, h: number, low: number, high: number, color: string, finish: Finish = 'ceramic', radius = .05) => {
       const mesh = this.box(px, py, w, h, low, high, color, owner, finish, radius);
       if (mesh && this.moving) this.parts.push({ mesh, ...mesh.position });
+      return mesh;
     };
-    m.contact(x+.22,y+.25,x+.78,y+.75,0,.1,.25);
     part(x+.25,y+.3,.19,.4,0,.15,'#6e5442','wood',.04);part(x+.55,y+.3,.19,.4,0,.15,'#6e5442','wood',.04);
-    part(x+.25,y+.28,.5,.44,.14,.6,'#d98f8f','ceramic',.1);
+    const body=part(x+.25,y+.28,.5,.44,.14,.6,'#d98f8f','ceramic',.1);
+    if(body)m.shadowUnder(body,0,.25);
     part(x+.19,y+.24,.62,.52,.18,.3,'#8fa3bd','ceramic',.05);
     part(x+.32,y+.32,.36,.36,.6,.91,'#f1cfa6','ceramic',.12);
     part(x+.16,y+.16,.68,.68,.9,.98,'#e3c27f','wood',.04);

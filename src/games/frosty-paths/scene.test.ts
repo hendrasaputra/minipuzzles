@@ -19,7 +19,7 @@ vi.mock('../../shared/mini-scene',()=>({MiniScene:class{
   box(_x0:number,_y0:number,_x1:number,_y1:number,_z0:number,_z1:number,_color:string,owner?:string){this.boxes.push(owner??'');}
   mesh(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number,owner?:string){const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,z,y);mesh.userData.owner=owner;this.meshes.push(mesh);return mesh;}
   project(x:number,y:number){return{x:240+x*this.xAxis.x+y*this.yAxis.x,y:90+x*this.xAxis.y+y*this.yAxis.y};}
-  material(){return new THREE.MeshBasicMaterial();}contact(){}glow(){}
+  material(){return new THREE.MeshBasicMaterial();}contact(){}shadowUnder(){}glow(){}
   direction(){return'→';}cancelInput(){this.cancel();}clear(){this.meshes=[];this.boxes=[];}render(){}repaint(){}
 }}));
 beforeEach(()=>{views.length=0;motions.length=0;vi.stubGlobal('window',{addEventListener(){}});});

@@ -95,10 +95,10 @@ export class RobotScene {
     // An ivory ceramic robot on sage treads, with a brass antenna and a glowing tip.
     const part = (w: number, d: number, h: number, dx: number, dy: number, z: number, color: string, finish: Finish = 'ceramic', radius = .05) => {
       const mesh = m.mesh(roundedBox(w, h, d, radius), m.material(color, finish), x + dx, y + dy, z);
-      mesh.castShadow = false;
       this.robot.push({ mesh, x: dx, y: dy });
+      return mesh;
     };
-    part(.56, .4, .29, 0, 0, .25, '#f3e7d2', 'ceramic', .08);
+    m.shadowUnder(part(.56, .4, .29, 0, 0, .25, '#f3e7d2', 'ceramic', .08), .018, .3);
     for (const dx of [-.24, .24]) part(.18, .39, .15, dx, 0, .095, '#7f9469', 'ceramic', .06);
     part(.42, .34, .25, 0, 0, .49, '#f8eee0', 'ceramic', .08);
     for (const dx of [-.11, .11]) part(.065, .025, .08, dx, .173, .51, '#3b3129', 'ceramic', .012);

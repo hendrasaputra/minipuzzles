@@ -173,12 +173,12 @@ export class FrostScene {
     }
     const {x,y}=game.player,owner=`tile:${x},${y}`;
     const add=(geometry:THREE.BufferGeometry,color:string,px:number,py:number,z:number,yaw=0)=>{
-      const mesh=m.mesh(geometry,m.material(color),px,py,z,owner,yaw);mesh.castShadow=false;
+      const mesh=m.mesh(geometry,m.material(color),px,py,z,owner,yaw);
       this.penguin.push({mesh,position:mesh.position.clone()});return mesh;
     };
     // A soft round ceramic penguin: charcoal body, ivory belly, honey feet and beak, blush scarf.
     for(const dx of [-.14,.14])add(roundedBox(.19,.07,.28,.03),'#e8b54a',x+.5+dx,y+.62,.06);
-    const body=new THREE.SphereGeometry(.33,32,20);body.scale(1,1.5,.9);add(body,'#3f4752',x+.5,y+.5,.51);
+    const body=new THREE.SphereGeometry(.33,32,20);body.scale(1,1.5,.9);m.shadowUnder(add(body,'#3f4752',x+.5,y+.5,.51),0,.3);
     const belly=new THREE.SphereGeometry(.26,32,16);belly.scale(.9,1.2,.28);add(belly,'#f6efe0',x+.5,y+.755,.49);
     add(new THREE.SphereGeometry(.25,32,20),'#3f4752',x+.5,y+.5,.93);
     for(const dx of [-.1,.1])add(new THREE.SphereGeometry(.064,16,10),'#fff8e9',x+.5+dx,y+.705,.96);
